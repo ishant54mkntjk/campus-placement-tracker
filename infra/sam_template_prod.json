@@ -1,7 +1,19 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "Campus Placement Tracker SAM scaffold. No resources provisioned yet.",
+  "Description": "Campus Placement Tracker SAM template (Milestone 0 foundation: HTTP API + Health Lambda).",
+  "Parameters": {
+    "AppEnv": {
+      "Type": "String",
+      "Default": "dev",
+      "AllowedValues": [
+        "dev",
+        "staging",
+        "prod"
+      ],
+      "Description": "Deployment environment stage name."
+    }
+  },
   "Globals": {
     "Function": {
       "Runtime": "nodejs22.x",
@@ -9,9 +21,81 @@
         "arm64"
       ],
       "MemorySize": 256,
-      "Timeout": 10
+      "Timeout": 10,
+      "Environment": {
+        "Variables": {
+          "APP_ENV": {
+            "Ref": "AppEnv"
+          },
+          "LOG_LEVEL": "info"
+        }
+      }
     }
   },
-  "Resources": {},
-  "Outputs": {}
+  "Resources": {
+    "CampusPlacementHttpApi": {
+      "Type": "AWS::Serverless::HttpApi",
+      "Properties": {
+        "StageName": {
+          "Ref": "AppEnv"
+        },
+        "CorsConfiguration": {
+          "AllowMethods": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS"
+          ],
+          "AllowHeaders": [
+            "Content-Type",
+            "Authorization",
+            "X-Idempotency-Key",
+            "X-Request-Id"
+          ],
+          "AllowOrigins": [
+            "*"
+          ]
+        }
+      }
+    },
+    "HealthFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/health",
+        "Handler": "index.handler",
+        "Description": "Public lightweight health check endpoint for Campus Placement Tracker API.",
+        "Events": {
+          "HealthGet": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": {
+                "Ref": "CampusPlacementHttpApi"
+              },
+              "Path": "/v1/health",
+              "Method": "GET"
+            }
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "HttpApiUrl": {
+      "Description": "Base URL for Campus Placement Tracker HTTP API",
+      "Value": {
+        "Fn::Sub": "https://${CampusPlacementHttpApi}.execute-api.${AWS::Region}.amazonaws.com/${AppEnv}"
+      }
+    },
+    "HealthFunctionArn": {
+      "Description": "ARN of the Health Lambda function",
+      "Value": {
+        "Fn::GetAtt": [
+          "HealthFunction",
+          "Arn"
+        ]
+      }
+    }
+  }
 }
