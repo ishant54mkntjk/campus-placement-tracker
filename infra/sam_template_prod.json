@@ -671,6 +671,69 @@
           }
         }
       }
+    },
+    "ApplicationsFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/applications",
+        "Handler": "index.handler",
+        "Description": "Student drive applications, idempotent submission, withdrawal, and recruiter applicant review Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "ApplicationsCreate": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/applications",
+              "Method": "POST"
+            }
+          },
+          "ApplicationsListMe": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/me",
+              "Method": "GET"
+            }
+          },
+          "ApplicationsWithdraw": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/withdraw",
+              "Method": "PATCH"
+            }
+          },
+          "ApplicationsGetById": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}",
+              "Method": "GET"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {
