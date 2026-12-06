@@ -1,0 +1,17 @@
+{
+  "name": "Campus Placement Deployed API Example",
+  "values": [
+    {
+      "key": "DEPLOYED_API_BASE_URL",
+      "value": "https://REPLACE-WITH-DEPLOYED-API.example.com",
+      "type": "default",
+      "enabled": true
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "secret",
+      "enabled": true
+    }
+  ]
+}

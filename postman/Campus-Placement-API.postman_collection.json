@@ -1,0 +1,63 @@
+{
+  "info": {
+    "name": "Campus Placement Tracker API",
+    "description": "Starter collection. Populate with every implemented endpoint. No credentials included.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "{{DEPLOYED_API_BASE_URL}}"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": []
+    },
+    {
+      "name": "Users and Roles",
+      "item": []
+    },
+    {
+      "name": "Placement Drives",
+      "item": []
+    },
+    {
+      "name": "Applications",
+      "item": []
+    },
+    {
+      "name": "Interviews",
+      "item": []
+    },
+    {
+      "name": "Offers",
+      "item": []
+    },
+    {
+      "name": "Uploads",
+      "item": []
+    },
+    {
+      "name": "Payments and Refunds",
+      "item": []
+    },
+    {
+      "name": "Notifications",
+      "item": []
+    },
+    {
+      "name": "Dashboard and Audit",
+      "item": []
+    },
+    {
+      "name": "Realtime",
+      "item": []
+    }
+  ]
+}

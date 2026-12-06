@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.expo/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+.aws-sam/
+.sam-cache/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

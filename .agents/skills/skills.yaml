@@ -1,0 +1,57 @@
+name: campus-placement-tracker-agent
+description: Project-specific rules and workflow for Campus Placement Tracker
+version: "1.0.0"
+startup:
+  read_before_work:
+    - README.md
+    - .agents/instructions.md
+    - .agents/skills/skills.yaml
+    - docs/folder-architecture.md
+    - latest_relevant_file_in_.agents/history
+  acknowledge_constraints_before_coding: true
+  inspect_existing_files_first: true
+workflow:
+  requirements_first: true
+  compare_approaches_in_markdown: true
+  data_model_before_api: true
+  backend_tests_before_implementation: true
+  order:
+    - requirements
+    - approach_comparison
+    - dynamodb_data_model
+    - api_contract
+    - backend_tdd
+    - web_client
+    - mobile_client
+    - verification
+    - history_update
+    - user_manual_verification
+    - user_approval_before_commit
+architecture:
+  web: Next.js App Router + TypeScript
+  mobile: React Native + Expo + TypeScript
+  backend: AWS Lambda + Node.js + TypeScript
+  api: API Gateway HTTP + WebSocket
+  auth: Cognito email OTP
+  database: DynamoDB single-table
+  storage: Private S3 pre-signed URLs only
+  iac: infra/sam_template_prod.json (JSON)
+  prohibited: [EC2, MySQL, PostgreSQL, MongoDB, Firebase, hardcoded_secrets, fake_auth]
+quality:
+  backend_coverage_target: 100
+  backend_coverage_minimum: 70
+  meaningful_commits_minimum: 40
+  web_load_target_seconds: 2
+  lighthouse_target: 85
+  report_only_measured_results: true
+offline:
+  cache: Expo SQLite
+  secure_storage: Expo SecureStore
+  durable_outbox: true
+  auto_sync_when_online: true
+  idempotency_required: true
+  server_revalidation_required: true
+deliverables:
+  postman_collection: postman/Campus-Placement-API.postman_collection.json
+  history_for_each_feature: true
+  ask_user_to_verify_before_commit: true

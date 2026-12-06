@@ -1,0 +1,1 @@
+Read the master rules at `../instructions.md` and `skills.yaml` before each task. This file supplements but never overrides the master instructions. Explicitly ask Antigravity to read these files; do not assume YAML is auto-loaded.
