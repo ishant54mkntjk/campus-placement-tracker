@@ -48,7 +48,11 @@ describe('api-response helpers', () => {
     const logger = createLogger('error');
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const res = errorResponse(new Error('sensitive db string'), 'req-3', logger);
+    const res = errorResponse(
+      new Error('sensitive db string'),
+      'req-3',
+      logger,
+    );
     expect(res.statusCode).toBe(500);
     expect(JSON.parse(res.body ?? '')).toEqual({
       code: 'INTERNAL_ERROR',

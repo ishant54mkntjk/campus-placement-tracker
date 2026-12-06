@@ -2,7 +2,7 @@
 
 - Date: 2026-12-07
 - Status: User verified
-- Related commits: Milestone 0 foundation commit on main
+- Related commits: `5ca21fc` (`feat(foundation): initialize backend, web, mobile, SAM health probe, and CI`)
 
 ## User story and acceptance criteria
 **User story:** As a solo developer / student engineer building Campus Placement Tracker SaaS, I want a verified TypeScript + Lambda + Next.js + Expo + SAM foundation with strict linting, environment validation, shared utilities, smoke tests, and a public `GET /v1/health` probe so that every subsequent feature follows TDD and clean architectural boundaries without rework.

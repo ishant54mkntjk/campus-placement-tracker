@@ -1,5 +1,6 @@
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
+import eslintConfigPrettier from 'eslint-config-prettier';
 
 const eslintConfig = [
   ...nextVitals,
@@ -12,6 +13,7 @@ const eslintConfig = [
       '@typescript-eslint/no-explicit-any': 'error',
     },
   },
+  eslintConfigPrettier,
 ];
 
 export default eslintConfig;

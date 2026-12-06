@@ -29,7 +29,9 @@ async function discoverHandlers() {
 async function main() {
   const handlers = await discoverHandlers();
   if (handlers.length === 0) {
-    throw new Error('No Lambda handler.ts files found under backend/src/functions/');
+    throw new Error(
+      'No Lambda handler.ts files found under backend/src/functions/',
+    );
   }
 
   await fs.rm(distFunctionsDir, { recursive: true, force: true });

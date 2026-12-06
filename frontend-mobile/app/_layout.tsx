@@ -19,7 +19,9 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: true, title: 'Placement Tracker' }} />
+      <Stack
+        screenOptions={{ headerShown: true, title: 'Placement Tracker' }}
+      />
     </QueryClientProvider>
   );
 }

@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const backendDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(backendDir, '..');
 
 export default defineConfig({
-  root: repoRoot,
+  root: backendDir,
+  cacheDir: path.join(backendDir, 'node_modules', '.vite'),
   resolve: {
     alias: {
       zod: path.join(backendDir, 'node_modules/zod'),
@@ -14,13 +14,13 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/backend/**/*.test.ts'],
+    include: ['../tests/backend/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: path.join(backendDir, 'coverage'),
-      include: ['backend/src/**/*.ts'],
-      exclude: ['backend/src/**/*.d.ts'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.d.ts'],
     },
   },
 });

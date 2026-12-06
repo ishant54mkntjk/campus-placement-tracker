@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.expo/
+dist/
+build/
+coverage/
+.aws-sam/
+package-lock.json
+next-env.d.ts
