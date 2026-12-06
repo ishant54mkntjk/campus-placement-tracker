@@ -115,6 +115,18 @@ export async function handler(
       const res = await drivesService.listDrives(
         auth.actor,
         event.queryStringParameters ?? {},
+        auth.profile,
+      );
+      return successResponse(200, res);
+    }
+
+    const eligibilityMatch =
+      /^\/v1\/drives\/([A-Za-z0-9_-]+)\/eligibility$/.exec(normalizedPath);
+    if (method === 'GET' && eligibilityMatch?.[1]) {
+      const res = await drivesService.checkStudentEligibility(
+        auth.actor,
+        eligibilityMatch[1],
+        auth.profile,
       );
       return successResponse(200, res);
     }
@@ -168,6 +180,7 @@ export async function handler(
         const res = await drivesService.getDriveDetail(
           auth.actor,
           detailMatch[1],
+          auth.profile,
         );
         return successResponse(200, res);
       }

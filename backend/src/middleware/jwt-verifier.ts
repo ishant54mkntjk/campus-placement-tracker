@@ -58,6 +58,9 @@ export interface AuthenticatedContext {
     emailVerified?: boolean;
     companyName?: string;
     enrollmentNumber?: string;
+    branch?: string;
+    cgpa?: number;
+    graduationYear?: number;
   };
   accessToken: string;
 }
@@ -94,6 +97,9 @@ export async function authenticateRequest(input: {
         emailVerified?: boolean;
         companyName?: string;
         enrollmentNumber?: string;
+        branch?: string;
+        cgpa?: number;
+        graduationYear?: number;
       })
     | undefined;
 

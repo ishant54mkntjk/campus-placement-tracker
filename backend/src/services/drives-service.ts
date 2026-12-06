@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { ZodType } from 'zod';
-import type {
-  DriveAssignmentRecord,
-  DriveRecord,
+import {
+  evaluateStudentEligibility,
+  type DriveAssignmentRecord,
+  type DriveRecord,
+  type StudentEligibilityProfile,
 } from '../domain/placement.js';
 import {
   requireInstitutionScope,
@@ -199,7 +201,11 @@ export class DrivesService {
     };
   }
 
-  public async listDrives(actor: AuthActor, rawQuery: unknown) {
+  public async listDrives(
+    actor: AuthActor,
+    rawQuery: unknown,
+    studentProfile?: StudentEligibilityProfile,
+  ) {
     const query = parseInput(listDrivesQuerySchema, rawQuery ?? {});
 
     if (actor.role === 'RECRUITER') {
@@ -216,6 +222,60 @@ export class DrivesService {
       );
       return {
         items: res.items.map(toDriveSummary),
+        ...(res.nextCursor ? { nextCursor: res.nextCursor } : {}),
+      };
+    }
+
+    if (actor.role === 'STUDENT') {
+      if (query.status && query.status !== 'OPEN') {
+        throw new ForbiddenError('Students may only query OPEN drives');
+      }
+
+      const res = await listDrivesByInstitution(
+        this.deps.docClient,
+        this.deps.tableName,
+        {
+          institutionId: actor.institutionId,
+          ...(query.company
+            ? { company: query.company }
+            : {
+                status: 'OPEN',
+                dateFrom: query.dateFrom,
+                dateTo: query.dateTo,
+              }),
+          limit: query.limit,
+          cursor: query.cursor,
+          cursorSecret: this.deps.cursorSecret,
+        },
+      );
+
+      const openDrives = res.items.filter((d) => d.status === 'OPEN');
+      const enriched = await Promise.all(
+        openDrives.map(async (drive) => {
+          const hasApplied = await this.hasStudentApplied(
+            actor.institutionId,
+            drive.driveId,
+            actor.userId,
+          );
+          const evalResult = evaluateStudentEligibility(
+            drive,
+            studentProfile ?? {},
+          );
+          return {
+            ...toDriveSummary(drive),
+            hasApplied,
+            eligibility: {
+              eligible: evalResult.eligible && !hasApplied,
+              reasons: hasApplied
+                ? [...evalResult.reasons, 'Already applied to this drive']
+                : evalResult.reasons,
+            },
+          };
+        }),
+      );
+
+      return {
+        items: enriched,
         ...(res.nextCursor ? { nextCursor: res.nextCursor } : {}),
       };
     }
@@ -242,7 +302,11 @@ export class DrivesService {
     };
   }
 
-  public async getDriveDetail(actor: AuthActor, driveId: string) {
+  public async getDriveDetail(
+    actor: AuthActor,
+    driveId: string,
+    studentProfile?: StudentEligibilityProfile,
+  ) {
     const drive = await getDriveById(
       this.deps.docClient,
       this.deps.tableName,
@@ -253,6 +317,31 @@ export class DrivesService {
       throw new NotFoundError('Placement drive not found');
     }
     requireInstitutionScope(actor, drive.institutionId);
+
+    if (actor.role === 'STUDENT') {
+      if (drive.status !== 'OPEN') {
+        throw new ForbiddenError('Drive is not open for student access');
+      }
+      const hasApplied = await this.hasStudentApplied(
+        actor.institutionId,
+        driveId,
+        actor.userId,
+      );
+      const evalResult = evaluateStudentEligibility(
+        drive,
+        studentProfile ?? {},
+      );
+      return {
+        drive: toDriveSummary(drive),
+        hasApplied,
+        eligibility: {
+          eligible: evalResult.eligible && !hasApplied,
+          reasons: hasApplied
+            ? [...evalResult.reasons, 'Already applied to this drive']
+            : evalResult.reasons,
+        },
+      };
+    }
 
     if (actor.role === 'RECRUITER') {
       const assignment = await getRecruiterAssignment(
@@ -284,6 +373,41 @@ export class DrivesService {
         recruiterEmail: a.recruiterEmail,
         assignedAt: a.createdAt,
       })),
+    };
+  }
+
+  public async checkStudentEligibility(
+    actor: AuthActor,
+    driveId: string,
+    studentProfile?: StudentEligibilityProfile,
+  ) {
+    requireRole(actor, ['STUDENT']);
+    const drive = await getDriveById(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      driveId,
+    );
+    if (!drive) {
+      throw new NotFoundError('Placement drive not found');
+    }
+    requireInstitutionScope(actor, drive.institutionId);
+
+    const hasApplied = await this.hasStudentApplied(
+      actor.institutionId,
+      driveId,
+      actor.userId,
+    );
+    const evalResult = evaluateStudentEligibility(drive, studentProfile ?? {});
+
+    return {
+      driveId: drive.driveId,
+      driveStatus: drive.status,
+      hasApplied,
+      eligible: evalResult.eligible && !hasApplied,
+      reasons: hasApplied
+        ? [...evalResult.reasons, 'Already applied to this drive']
+        : evalResult.reasons,
     };
   }
 

@@ -629,6 +629,14 @@
               "Method": "GET"
             }
           },
+          "DrivesCheckEligibility": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/eligibility",
+              "Method": "GET"
+            }
+          },
           "DrivesUpdate": {
             "Type": "HttpApi",
             "Properties": {

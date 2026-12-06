@@ -16,12 +16,13 @@
 | 6 | `92bcd75` | 2026-12-07 | Phase 4 (RBAC & Users) | `feat(rbac-users): implement institution-scoped user management, RBAC guards, Web BFF proxy, and role dashboards` | User verified & pushed |
 | 7 | `5f82985` | 2026-12-07 | Phase 5 (Placement — Unit 1) | `Add drive and application domain models, validation, and state transitions` | Verified & pushed |
 | 8 | `a10eaa9` | 2026-12-07 | Phase 5 (Placement — Unit 2) | `Implement DynamoDB drive and application repositories and GSI access patterns` | Verified & pushed |
+| 9 | `ea257dd` | 2026-12-07 | Phase 5 (Placement — Unit 3) | `Add TPO placement drive management service, Lambda handler, and SAM routes` | Verified |
 
 ## Pending / Current Milestone
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 5 (Units 3–7) | Logical commits for TPO/Student/Recruiter APIs, Web/Mobile UI, and docs | `backend/`, `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `docs/`, `tests/` |
+| Phase 5 (Units 4–7) | Logical commits for Student discovery/apply, Recruiter review, Web/Mobile UI, and docs | `backend/`, `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `docs/`, `tests/` |
 
 ## Phase Status Tracker
 
@@ -29,6 +30,6 @@
 - **Phase 2 (AWS foundation — DynamoDB single-table, Cognito, Lambda, API Gateway, Private S3, SAM JSON):** Completed & pushed (`f2a83bb`)
 - **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** Completed & pushed (`2a87143`)
 - **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** Completed & pushed (`92bcd75`)
-- **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** In progress (`5f82985`, `a10eaa9` pushed)
+- **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** In progress (`5f82985`, `a10eaa9`, `ea257dd` committed)
 - **Phase 6 (Offline SQLite/outbox, S3 uploads, Razorpay Test Mode, WebSocket, Notifications, Audit, Charts, Pagination, Security):** Pending
 - **Phase 7 (Full testing, E2E, Lighthouse/performance, AWS deployment, Web URL, APK, Postman, Demo video):** Pending
