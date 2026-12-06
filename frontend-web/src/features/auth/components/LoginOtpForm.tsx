@@ -1,0 +1,201 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { getWebDashboardRoute } from '@/lib/roles';
+import { ApiClientError, sendLoginOtp, verifyLoginOtp } from '../api';
+import {
+  sendLoginOtpFormSchema,
+  verifyLoginOtpFormSchema,
+  type SendLoginOtpFormValues,
+  type VerifyLoginOtpFormValues,
+} from '../schemas';
+
+export function LoginOtpForm() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [challengeSession, setChallengeSession] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const sendForm = useForm<SendLoginOtpFormValues>({
+    resolver: zodResolver(sendLoginOtpFormSchema),
+    defaultValues: { email: '' },
+  });
+
+  const verifyForm = useForm<VerifyLoginOtpFormValues>({
+    resolver: zodResolver(verifyLoginOtpFormSchema),
+    defaultValues: { otpCode: '' },
+  });
+
+  const handleSendOtp = async (values: SendLoginOtpFormValues) => {
+    setServerError(null);
+    setStatusMsg(null);
+    try {
+      const res = await sendLoginOtp({ email: values.email });
+      setEmail(values.email);
+      setChallengeSession(res.session);
+      setStatusMsg(res.message);
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to send login OTP.',
+      );
+    }
+  };
+
+  const handleVerifyOtp = async (values: VerifyLoginOtpFormValues) => {
+    if (!challengeSession) return;
+    setServerError(null);
+    setStatusMsg(null);
+    try {
+      const res = await verifyLoginOtp({
+        email,
+        session: challengeSession,
+        otpCode: values.otpCode,
+      });
+      router.push(getWebDashboardRoute(res.user.role));
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Invalid or expired OTP code.',
+      );
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {!challengeSession ? (
+        <form
+          onSubmit={sendForm.handleSubmit(handleSendOtp)}
+          className="space-y-4"
+          noValidate
+        >
+          <div>
+            <label
+              htmlFor="login-email"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Email Address
+            </label>
+            <input
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              {...sendForm.register('email')}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {sendForm.formState.errors.email && (
+              <p className="mt-1 text-xs text-red-600">
+                {sendForm.formState.errors.email.message}
+              </p>
+            )}
+          </div>
+
+          {serverError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {serverError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={sendForm.formState.isSubmitting}
+            className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {sendForm.formState.isSubmitting
+              ? 'Sending OTP...'
+              : 'Send Email OTP'}
+          </button>
+        </form>
+      ) : (
+        <form
+          onSubmit={verifyForm.handleSubmit(handleVerifyOtp)}
+          className="space-y-4"
+          noValidate
+        >
+          <p className="text-sm text-slate-600">
+            Enter the one-time code sent to <strong>{email}</strong>.
+          </p>
+          <div>
+            <label
+              htmlFor="login-otp"
+              className="block text-sm font-medium text-slate-700"
+            >
+              One-Time Password (OTP)
+            </label>
+            <input
+              id="login-otp"
+              type="text"
+              inputMode="numeric"
+              {...verifyForm.register('otpCode')}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            {verifyForm.formState.errors.otpCode && (
+              <p className="mt-1 text-xs text-red-600">
+                {verifyForm.formState.errors.otpCode.message}
+              </p>
+            )}
+          </div>
+
+          {serverError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            >
+              {serverError}
+            </div>
+          )}
+
+          {statusMsg && (
+            <div
+              role="status"
+              className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+            >
+              {statusMsg}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={verifyForm.formState.isSubmitting}
+            className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {verifyForm.formState.isSubmitting
+              ? 'Verifying...'
+              : 'Verify & Sign In'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setChallengeSession(null);
+              setServerError(null);
+            }}
+            className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Use Different Email
+          </button>
+        </form>
+      )}
+
+      <p className="text-center text-sm text-slate-600">
+        New to the placement portal?{' '}
+        <Link
+          href="/register"
+          className="font-medium text-indigo-600 underline"
+        >
+          Register here
+        </Link>
+      </p>
+    </div>
+  );
+}

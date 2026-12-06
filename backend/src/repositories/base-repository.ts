@@ -78,7 +78,7 @@ export async function findUserByEmailAuthoritative(
     }),
   );
 
-  const userId = lockResult.Item?.userId;
+  const userId = lockResult?.Item?.userId;
   if (typeof userId !== 'string' || userId.length === 0) {
     return null;
   }
@@ -91,7 +91,7 @@ export async function findUserByEmailAuthoritative(
     }),
   );
 
-  return (profileResult.Item as UserProfileRecord | undefined) ?? null;
+  return (profileResult?.Item as UserProfileRecord | undefined) ?? null;
 }
 
 export async function createUserWithEmailLockTransaction(

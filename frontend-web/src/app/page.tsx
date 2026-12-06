@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 export default function HomePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-12">
@@ -12,6 +14,22 @@ export default function HomePage() {
           Unified workspace for Training &amp; Placement Officers, Students, and
           Recruiters.
         </p>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/login"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Sign In with Email OTP
+          </Link>
+          <Link
+            href="/register"
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Create Account
+          </Link>
+        </div>
+
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-200 p-4">
             <h2 className="font-semibold text-slate-900">TPO / Admin</h2>

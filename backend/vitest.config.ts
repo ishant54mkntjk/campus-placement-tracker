@@ -34,6 +34,7 @@ export default defineConfig({
         backendDir,
         'node_modules/@aws-sdk/client-cognito-identity-provider',
       ),
+      'aws-jwt-verify': path.join(backendDir, 'node_modules/aws-jwt-verify'),
     },
   },
   test: {

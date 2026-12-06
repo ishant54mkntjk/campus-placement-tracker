@@ -381,6 +381,116 @@
           }
         }
       }
+    },
+    "AuthFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/auth",
+        "Handler": "index.handler",
+        "Description": "Cognito EMAIL_OTP authentication, session, and user registration Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          },
+          {
+            "Statement": [
+              {
+                "Sid": "CompensatingSignupCleanup",
+                "Effect": "Allow",
+                "Action": ["cognito-idp:AdminDeleteUser"],
+                "Resource": {
+                  "Fn::GetAtt": ["CampusPlacementUserPool", "Arn"]
+                }
+              }
+            ]
+          }
+        ],
+        "Events": {
+          "AuthRegister": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/register",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthConfirmSignup": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/confirm-signup",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthResendConfirmation": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/resend-confirmation",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthSendLoginOtp": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/login/send-otp",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthVerifyLoginOtp": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/login/verify-otp",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthRefresh": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/refresh",
+              "Method": "POST",
+              "Auth": { "Authorizer": "NONE" }
+            }
+          },
+          "AuthMe": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/me",
+              "Method": "GET"
+            }
+          },
+          "AuthLogout": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/auth/logout",
+              "Method": "POST"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {
