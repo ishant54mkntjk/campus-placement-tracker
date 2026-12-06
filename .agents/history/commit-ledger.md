@@ -12,19 +12,20 @@
 | 2 | `5ca21fc` | 2026-12-07 | Phase 1 (Milestone 0) | `feat(foundation): initialize backend, web, mobile, SAM health probe, and CI` | User verified |
 | 3 | `ee5be87` | 2026-12-07 | Phase 1 Completion | `chore(foundation): add shared Prettier formatting, Vitest cache hygiene, and commit ledger` | User verified |
 | 4 | `f2a83bb` | 2026-12-07 | Phase 2 (AWS Foundation) | `feat(aws-foundation): add DynamoDB single-table helpers, signed cursors, Cognito/S3 clients, and SAM infrastructure` | User verified & pushed |
+| 5 | `2a87143` | 2026-12-07 | Phase 3 (Authentication) | `feat(auth): implement Cognito EMAIL_OTP auth lambdas, Web BFF HttpOnly cookies, and Mobile SecureStore auth` | User verified & pushed |
 
-## Pending (Uncommitted Working Tree — Awaiting User Verification)
+## Pending / Current Milestone
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 3 (Authentication) | `feat(auth): implement Cognito EMAIL_OTP auth lambdas, Web BFF HttpOnly cookies, and Mobile SecureStore auth` | `backend/src/{validators,middleware,repositories,services,functions/auth}`, `backend/scripts/bootstrap-tpo-admin.ts`, `frontend-web/`, `frontend-mobile/`, `infra/sam_template_prod.json`, `postman/`, `docs/api-conventions.md`, `003` history |
+| Phase 4 (RBAC & Users) | `feat(rbac-users): implement institution-scoped user management, RBAC guards, Web BFF proxy, and role dashboards` | `backend/src/{validators,repositories,services,functions/users}`, `frontend-web/`, `frontend-mobile/`, `infra/sam_template_prod.json`, `postman/`, `docs/api-conventions.md`, `004` history |
 
 ## Phase Status Tracker
 
 - **Phase 1 (Project foundation):** Completed & committed (`5ca21fc`, `ee5be87`)
 - **Phase 2 (AWS foundation — DynamoDB single-table, Cognito, Lambda, API Gateway, Private S3, SAM JSON):** Completed & pushed (`f2a83bb`)
-- **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** User verified — committing (`feat(auth): implement Cognito EMAIL_OTP auth lambdas, Web BFF HttpOnly cookies, and Mobile SecureStore auth`; hash recorded on next update)
-- **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** Pending
+- **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** Completed & pushed (`2a87143`)
+- **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** User verified — committing (`feat(rbac-users): implement institution-scoped user management, RBAC guards, Web BFF proxy, and role dashboards`; hash recorded on next update)
 - **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** Pending
 - **Phase 6 (Offline SQLite/outbox, S3 uploads, Razorpay Test Mode, WebSocket, Notifications, Audit, Charts, Pagination, Security):** Pending
 - **Phase 7 (Full testing, E2E, Lighthouse/performance, AWS deployment, Web URL, APK, Postman, Demo video):** Pending

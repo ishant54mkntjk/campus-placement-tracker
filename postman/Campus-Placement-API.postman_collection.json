@@ -188,7 +188,83 @@
     },
     {
       "name": "Users and Roles",
-      "item": []
+      "item": [
+        {
+          "name": "List Institution Users (TPO_ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/users?role=RECRUITER&status=PENDING_APPROVAL&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "users"],
+              "query": [
+                { "key": "role", "value": "RECRUITER" },
+                { "key": "status", "value": "PENDING_APPROVAL" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get User Profile by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "users", "{{userId}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Own Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Asha Sharma\",\n  \"branch\": \"CSE\",\n  \"cgpa\": 8.75,\n  \"graduationYear\": 2027\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/users/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "users", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update User Account Status (TPO_ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountStatus\": \"ACTIVE\",\n  \"reason\": \"Verified company domain and HR identity\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/users/{{userId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "users", "{{userId}}", "status"]
+            }
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "Placement Drives",

@@ -24,6 +24,12 @@
       "Type": "CommaDelimitedList",
       "Default": "http://localhost:3000",
       "Description": "Explicit web origins allowed by API Gateway HTTP API and private S3 CORS (never '*')."
+    },
+    "CursorHmacSecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "MinLength": 16,
+      "Description": "Secret key used to sign DynamoDB pagination cursors (supply via SAM parameters or SSM SecureString)."
     }
   },
   "Conditions": {
@@ -487,6 +493,85 @@
               "ApiId": { "Ref": "CampusPlacementHttpApi" },
               "Path": "/v1/auth/logout",
               "Method": "POST"
+            }
+          }
+        }
+      }
+    },
+    "UsersFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/users",
+        "Handler": "index.handler",
+        "Description": "Institution-scoped RBAC user management and profile Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          },
+          {
+            "Statement": [
+              {
+                "Sid": "TpoCognitoUserStatusSync",
+                "Effect": "Allow",
+                "Action": [
+                  "cognito-idp:AdminDisableUser",
+                  "cognito-idp:AdminEnableUser",
+                  "cognito-idp:AdminUserGlobalSignOut"
+                ],
+                "Resource": {
+                  "Fn::GetAtt": ["CampusPlacementUserPool", "Arn"]
+                }
+              }
+            ]
+          }
+        ],
+        "Events": {
+          "UsersList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/users",
+              "Method": "GET"
+            }
+          },
+          "UsersGetById": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/users/{userId}",
+              "Method": "GET"
+            }
+          },
+          "UsersUpdateMe": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/users/me",
+              "Method": "PATCH"
+            }
+          },
+          "UsersUpdateStatus": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/users/{userId}/status",
+              "Method": "PATCH"
             }
           }
         }

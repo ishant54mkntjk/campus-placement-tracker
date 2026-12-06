@@ -14,3 +14,12 @@ Use `/v1` routes, JSON, UTC ISO timestamps, Zod validation, consistent errors (`
 | `POST` | `/v1/auth/refresh` | Public | Exchange Cognito `refreshToken` for fresh `accessToken` and `idToken` |
 | `POST` | `/v1/auth/logout` | Cognito JWT (`Bearer`) | Revoke active sessions via Cognito `GlobalSignOut` (and `RevokeToken` when provided) + `AUDIT` |
 | `GET` | `/v1/auth/me` | Cognito JWT (`Bearer`) | Verify JWT and return authoritative DynamoDB user profile (`ACTIVE` accounts only) |
+
+## Phase 4 Users & RBAC Endpoints (`/v1/users`)
+
+| Method | Route | Allowed Roles | Purpose |
+|---|---|---|---|
+| `GET` | `/v1/users` | `TPO_ADMIN` | Institution-scoped user list (`GSI2` by `role`/`status`, or `GSI1` by `search` name prefix) with signed HMAC `cursor` pagination (`limit` 1–50) |
+| `GET` | `/v1/users/{userId}` | `TPO_ADMIN` (same inst) or Self | Retrieve user profile (`403` on cross-user IDOR or cross-institution access) |
+| `PATCH` | `/v1/users/me` | `TPO_ADMIN`, `STUDENT`, `RECRUITER` | Update safe self-editable fields (`fullName`, `cgpa`, `branch`, `graduationYear`, `enrollmentNumber`, `companyName`); strict schema rejects `role`, `accountStatus`, `institutionId`, `email` |
+| `PATCH` | `/v1/users/{userId}/status` | `TPO_ADMIN` (same inst, non-self) | Transition `accountStatus` (`PENDING_APPROVAL -> ACTIVE/DISABLED`, `ACTIVE <-> DISABLED`) via `ACCOUNT_TRANSITIONS`, sync Cognito `AdminDisableUser`/`AdminEnableUser` + `AdminUserGlobalSignOut`, and write `AUDIT` |
