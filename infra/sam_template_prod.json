@@ -576,6 +576,93 @@
           }
         }
       }
+    },
+    "DrivesFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/drives",
+        "Handler": "index.handler",
+        "Description": "Placement drives CRUD, lifecycle transitions, recruiter assignments, and eligibility Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "DrivesCreate": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives",
+              "Method": "POST"
+            }
+          },
+          "DrivesList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives",
+              "Method": "GET"
+            }
+          },
+          "DrivesGetById": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}",
+              "Method": "GET"
+            }
+          },
+          "DrivesUpdate": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}",
+              "Method": "PATCH"
+            }
+          },
+          "DrivesUpdateStatus": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/status",
+              "Method": "PATCH"
+            }
+          },
+          "DrivesAssignRecruiters": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/recruiters",
+              "Method": "POST"
+            }
+          },
+          "DrivesUnassignRecruiter": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/recruiters/{recruiterId}",
+              "Method": "DELETE"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {
