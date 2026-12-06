@@ -1,25 +1,45 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "Campus Placement Tracker SAM template (Milestone 0 foundation: HTTP API + Health Lambda).",
+  "Description": "Campus Placement Tracker SAM template (Phase 2 AWS Foundation: DynamoDB single-table, Cognito ESSENTIALS + SES EMAIL_OTP, private S3, HTTP API JWT authorizer, least-privilege IAM).",
   "Parameters": {
     "AppEnv": {
       "Type": "String",
       "Default": "dev",
-      "AllowedValues": [
-        "dev",
-        "staging",
-        "prod"
-      ],
+      "AllowedValues": ["dev", "staging", "prod"],
       "Description": "Deployment environment stage name."
+    },
+    "SesVerifiedIdentityArn": {
+      "Type": "String",
+      "AllowedPattern": "^arn:aws:ses:ap-south-1:[0-9]{12}:identity/.+$",
+      "ConstraintDescription": "Must be a verified Amazon SES identity ARN in ap-south-1.",
+      "Description": "Verified Amazon SES email or domain identity ARN in ap-south-1 for Cognito EMAIL_OTP delivery."
+    },
+    "SesFromEmailHeader": {
+      "Type": "String",
+      "MinLength": 5,
+      "Description": "Verified sender email header for Cognito EmailConfiguration.From (e.g. Campus Placement Tracker <noreply@example.com>)."
+    },
+    "AllowedCorsOrigins": {
+      "Type": "CommaDelimitedList",
+      "Default": "http://localhost:3000",
+      "Description": "Explicit web origins allowed by API Gateway HTTP API and private S3 CORS (never '*')."
+    }
+  },
+  "Conditions": {
+    "IsProd": {
+      "Fn::Equals": [
+        {
+          "Ref": "AppEnv"
+        },
+        "prod"
+      ]
     }
   },
   "Globals": {
     "Function": {
       "Runtime": "nodejs22.x",
-      "Architectures": [
-        "arm64"
-      ],
+      "Architectures": ["arm64"],
       "MemorySize": 256,
       "Timeout": 10,
       "Environment": {
@@ -33,6 +53,267 @@
     }
   },
   "Resources": {
+    "CampusPlacementTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": {
+          "Fn::Sub": "campus-placement-${AppEnv}"
+        },
+        "BillingMode": "PAY_PER_REQUEST",
+        "SSESpecification": {
+          "SSEEnabled": true
+        },
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": {
+            "Fn::If": ["IsProd", true, false]
+          }
+        },
+        "TimeToLiveSpecification": {
+          "AttributeName": "expiresAt",
+          "Enabled": true
+        },
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "PK",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "SK",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "GSI1PK",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "GSI1SK",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "GSI2PK",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "GSI2SK",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "PK",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "SK",
+            "KeyType": "RANGE"
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "GSI1",
+            "KeySchema": [
+              {
+                "AttributeName": "GSI1PK",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "GSI1SK",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          },
+          {
+            "IndexName": "GSI2",
+            "KeySchema": [
+              {
+                "AttributeName": "GSI2PK",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "GSI2SK",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ]
+      }
+    },
+    "PlacementDocumentsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "campus-placement-docs-${AppEnv}-${AWS::AccountId}-${AWS::Region}"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "AbortIncompleteMultipartUploads",
+              "Status": "Enabled",
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            }
+          ]
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedOrigins": {
+                "Ref": "AllowedCorsOrigins"
+              },
+              "AllowedMethods": ["PUT", "GET", "HEAD"],
+              "AllowedHeaders": [
+                "Content-Type",
+                "Content-Length",
+                "x-amz-checksum-sha256"
+              ],
+              "ExposedHeaders": ["ETag"],
+              "MaxAge": 300
+            }
+          ]
+        }
+      }
+    },
+    "CampusPlacementUserPool": {
+      "Type": "AWS::Cognito::UserPool",
+      "Properties": {
+        "UserPoolName": {
+          "Fn::Sub": "campus-placement-users-${AppEnv}"
+        },
+        "UserPoolTier": "ESSENTIALS",
+        "UsernameAttributes": ["email"],
+        "AutoVerifiedAttributes": ["email"],
+        "UsernameConfiguration": {
+          "CaseSensitive": false
+        },
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 12,
+            "RequireLowercase": true,
+            "RequireUppercase": true,
+            "RequireNumbers": true,
+            "RequireSymbols": true
+          },
+          "SignInPolicy": {
+            "AllowedFirstAuthFactors": ["PASSWORD", "EMAIL_OTP"]
+          }
+        },
+        "EmailConfiguration": {
+          "EmailSendingAccount": "DEVELOPER",
+          "SourceArn": {
+            "Ref": "SesVerifiedIdentityArn"
+          },
+          "From": {
+            "Ref": "SesFromEmailHeader"
+          }
+        },
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            {
+              "Name": "verified_email",
+              "Priority": 1
+            }
+          ]
+        }
+      }
+    },
+    "CampusPlacementUserPoolClient": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "Properties": {
+        "ClientName": {
+          "Fn::Sub": "campus-placement-client-${AppEnv}"
+        },
+        "UserPoolId": {
+          "Ref": "CampusPlacementUserPool"
+        },
+        "GenerateSecret": false,
+        "ExplicitAuthFlows": ["ALLOW_USER_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
+        "PreventUserExistenceErrors": "ENABLED",
+        "EnableTokenRevocation": true
+      }
+    },
+    "DynamoDbDataAccessPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "ManagedPolicyName": {
+          "Fn::Sub": "campus-placement-ddb-access-${AppEnv}"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "SingleTableReadWriteNoScan",
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem",
+                "dynamodb:DeleteItem",
+                "dynamodb:Query",
+                "dynamodb:BatchGetItem",
+                "dynamodb:BatchWriteItem"
+              ],
+              "Resource": [
+                {
+                  "Fn::GetAtt": ["CampusPlacementTable", "Arn"]
+                },
+                {
+                  "Fn::Sub": "${CampusPlacementTable.Arn}/index/GSI1"
+                },
+                {
+                  "Fn::Sub": "${CampusPlacementTable.Arn}/index/GSI2"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "PrivateS3DocumentsPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "ManagedPolicyName": {
+          "Fn::Sub": "campus-placement-s3-docs-${AppEnv}"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "PrivateInstitutionsPrefixAccess",
+              "Effect": "Allow",
+              "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+              "Resource": {
+                "Fn::Sub": "${PlacementDocumentsBucket.Arn}/institutions/*"
+              }
+            }
+          ]
+        }
+      }
+    },
     "CampusPlacementHttpApi": {
       "Type": "AWS::Serverless::HttpApi",
       "Properties": {
@@ -54,9 +335,27 @@
             "X-Idempotency-Key",
             "X-Request-Id"
           ],
-          "AllowOrigins": [
-            "*"
-          ]
+          "AllowOrigins": {
+            "Ref": "AllowedCorsOrigins"
+          }
+        },
+        "Auth": {
+          "DefaultAuthorizer": "CognitoJwtAuthorizer",
+          "Authorizers": {
+            "CognitoJwtAuthorizer": {
+              "IdentitySource": "$request.header.Authorization",
+              "JwtConfiguration": {
+                "issuer": {
+                  "Fn::Sub": "https://cognito-idp.${AWS::Region}.amazonaws.com/${CampusPlacementUserPool}"
+                },
+                "audience": [
+                  {
+                    "Ref": "CampusPlacementUserPoolClient"
+                  }
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -74,7 +373,10 @@
                 "Ref": "CampusPlacementHttpApi"
               },
               "Path": "/v1/health",
-              "Method": "GET"
+              "Method": "GET",
+              "Auth": {
+                "Authorizer": "NONE"
+              }
             }
           }
         }
@@ -91,10 +393,43 @@
     "HealthFunctionArn": {
       "Description": "ARN of the Health Lambda function",
       "Value": {
-        "Fn::GetAtt": [
-          "HealthFunction",
-          "Arn"
-        ]
+        "Fn::GetAtt": ["HealthFunction", "Arn"]
+      }
+    },
+    "DynamoDbTableName": {
+      "Description": "Single-table DynamoDB table name",
+      "Value": {
+        "Ref": "CampusPlacementTable"
+      }
+    },
+    "DynamoDbTableArn": {
+      "Description": "Single-table DynamoDB table ARN",
+      "Value": {
+        "Fn::GetAtt": ["CampusPlacementTable", "Arn"]
+      }
+    },
+    "DocumentsBucketName": {
+      "Description": "Private S3 documents bucket name",
+      "Value": {
+        "Ref": "PlacementDocumentsBucket"
+      }
+    },
+    "DocumentsBucketArn": {
+      "Description": "Private S3 documents bucket ARN",
+      "Value": {
+        "Fn::GetAtt": ["PlacementDocumentsBucket", "Arn"]
+      }
+    },
+    "CognitoUserPoolId": {
+      "Description": "Cognito User Pool ID",
+      "Value": {
+        "Ref": "CampusPlacementUserPool"
+      }
+    },
+    "CognitoUserPoolClientId": {
+      "Description": "Shared public Cognito App Client ID for Web BFF and Expo Mobile",
+      "Value": {
+        "Ref": "CampusPlacementUserPoolClient"
       }
     }
   }

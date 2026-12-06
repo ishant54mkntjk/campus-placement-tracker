@@ -17,6 +17,11 @@ const optionalEmailString = z.preprocess(
   z.string().trim().email().optional(),
 );
 
+const optionalSecretString = z.preprocess(
+  blankToUndefined,
+  z.string().trim().min(16).optional(),
+);
+
 export const backendEnvSchema = z.object({
   APP_ENV: z.preprocess(
     blankToUndefined,
@@ -35,6 +40,9 @@ export const backendEnvSchema = z.object({
   COGNITO_USER_POOL_ID: optionalNonEmptyString,
   COGNITO_CLIENT_ID: optionalNonEmptyString,
   SES_FROM_EMAIL: optionalEmailString,
+  SES_VERIFIED_IDENTITY_ARN: optionalNonEmptyString,
+  ALLOWED_CORS_ORIGINS: optionalNonEmptyString,
+  CURSOR_HMAC_SECRET: optionalSecretString,
 });
 
 export type BackendEnv = z.infer<typeof backendEnvSchema>;

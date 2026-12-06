@@ -10,17 +10,18 @@
 |---|---|---|---|---|---|
 | 1 | `64f4028` | Initial | Setup | `initialize campus placement tracker project` | Verified (repo scaffold) |
 | 2 | `5ca21fc` | 2026-12-07 | Phase 1 (Milestone 0) | `feat(foundation): initialize backend, web, mobile, SAM health probe, and CI` | User verified |
+| 3 | `ee5be87` | 2026-12-07 | Phase 1 Completion | `chore(foundation): add shared Prettier formatting, Vitest cache hygiene, and commit ledger` | User verified |
 
 ## Pending (Uncommitted Working Tree — Awaiting User Verification)
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 1 Completion | `chore(foundation): add shared Prettier formatting, Vitest cache hygiene, and commit ledger` | `.prettierrc.json`, `.prettierignore`, `eslint-config-prettier`, `backend/vitest.config.ts`, CI `format:check`, commit ledger & `001` history |
+| Phase 2 (AWS Foundation) | `feat(aws-foundation): add DynamoDB single-table helpers, signed cursors, Cognito/S3 clients, and SAM infrastructure` | `docs/{data-model,security-model}.md`, `infra/sam_template_prod.json`, `backend/src/*`, `tests/backend/*`, `.env.example`, `002` history |
 
 ## Phase Status Tracker
 
-- **Phase 1 (Project foundation):** Implemented — awaiting user manual verification & commit approval
-- **Phase 2 (AWS foundation — DynamoDB single-table, Cognito, Lambda, API Gateway, Private S3, SAM JSON):** Pending
+- **Phase 1 (Project foundation):** Completed & committed (`5ca21fc`, `ee5be87`)
+- **Phase 2 (AWS foundation — DynamoDB single-table, Cognito, Lambda, API Gateway, Private S3, SAM JSON):** Implemented — awaiting user manual verification & commit approval
 - **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** Pending
 - **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** Pending
 - **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** Pending
