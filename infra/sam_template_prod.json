@@ -731,6 +731,132 @@
               "Path": "/v1/applications/{applicationId}",
               "Method": "GET"
             }
+          },
+          "ApplicationsListByDrive": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}/applications",
+              "Method": "GET"
+            }
+          },
+          "ApplicationsUpdateStatus": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/status",
+              "Method": "PATCH"
+            }
+          }
+        }
+      }
+    },
+    "InterviewsFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/interviews",
+        "Handler": "index.handler",
+        "Description": "Interview scheduling and round evaluation Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "InterviewsSchedule": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/interviews",
+              "Method": "POST"
+            }
+          },
+          "InterviewsList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/interviews",
+              "Method": "GET"
+            }
+          },
+          "InterviewsEvaluate": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/interviews/{roundNumber}/{interviewId}",
+              "Method": "PATCH"
+            }
+          }
+        }
+      }
+    },
+    "OffersFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/offers",
+        "Handler": "index.handler",
+        "Description": "Offer issuance, student listing, and offer acceptance/decline/revocation Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "OffersIssue": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/offer",
+              "Method": "POST"
+            }
+          },
+          "OffersListMe": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/offers/me",
+              "Method": "GET"
+            }
+          },
+          "OffersRespond": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/offers/{applicationId}/respond",
+              "Method": "PATCH"
+            }
           }
         }
       }

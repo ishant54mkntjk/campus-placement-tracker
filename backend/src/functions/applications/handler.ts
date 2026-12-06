@@ -107,22 +107,45 @@ export async function handler(
     const applyMatch = /^\/v1\/drives\/([A-Za-z0-9_-]+)\/applications$/.exec(
       normalizedPath,
     );
-    if (method === 'POST' && applyMatch?.[1]) {
-      const res = await service.applyToDrive(
-        auth.actor,
-        applyMatch[1],
-        parseJsonBody(event),
-        auth.profile,
-        getHeader(event, 'idempotency-key'),
-        requestId,
-      );
-      return successResponse(201, res);
+    if (applyMatch?.[1]) {
+      if (method === 'POST') {
+        const res = await service.applyToDrive(
+          auth.actor,
+          applyMatch[1],
+          parseJsonBody(event),
+          auth.profile,
+          getHeader(event, 'idempotency-key'),
+          requestId,
+        );
+        return successResponse(201, res);
+      }
+      if (method === 'GET') {
+        const res = await service.listDriveApplications(
+          auth.actor,
+          applyMatch[1],
+          event.queryStringParameters ?? {},
+        );
+        return successResponse(200, res);
+      }
     }
 
     if (method === 'GET' && normalizedPath === '/v1/applications/me') {
       const res = await service.listMyApplications(
         auth.actor,
         event.queryStringParameters ?? {},
+      );
+      return successResponse(200, res);
+    }
+
+    const statusMatch = /^\/v1\/applications\/([A-Za-z0-9_-]+)\/status$/.exec(
+      normalizedPath,
+    );
+    if (method === 'PATCH' && statusMatch?.[1]) {
+      const res = await service.updateApplicationStatus(
+        auth.actor,
+        statusMatch[1],
+        parseJsonBody(event),
+        requestId,
       );
       return successResponse(200, res);
     }

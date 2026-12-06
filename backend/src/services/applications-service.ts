@@ -16,6 +16,7 @@ import {
   getApplicantGuard,
   getApplicationById,
   getOfferByApplication,
+  listApplicationsByDrive,
   listApplicationsByStudent,
   listInterviewsByApplication,
   updateApplicationStatusTransaction,
@@ -37,6 +38,7 @@ import {
 import {
   applyToDriveSchema,
   listApplicationsQuerySchema,
+  updateApplicationStatusSchema,
   withdrawApplicationSchema,
 } from '../validators/applications.js';
 
@@ -356,6 +358,100 @@ export class ApplicationsService {
         toStatus: 'WITHDRAWN',
         actorId: actor.userId,
         withdrawnReason: input.reason ?? 'Withdrawn by student',
+        requestId,
+        nowIso: new Date().toISOString(),
+      },
+    );
+
+    return { application: toApplicationSummary(updated) };
+  }
+
+  public async authorizeDriveReviewer(actor: AuthActor, driveId: string) {
+    requireRole(actor, ['TPO_ADMIN', 'RECRUITER']);
+    const drive = await getDriveById(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      driveId,
+    );
+    if (!drive) {
+      throw new NotFoundError('Placement drive not found');
+    }
+    requireInstitutionScope(actor, drive.institutionId);
+
+    if (actor.role === 'RECRUITER') {
+      const assignment = await getRecruiterAssignment(
+        this.deps.docClient,
+        this.deps.tableName,
+        actor.institutionId,
+        driveId,
+        actor.userId,
+      );
+      if (!assignment) {
+        throw new ForbiddenError('Recruiter is not assigned to this drive');
+      }
+    }
+
+    return drive;
+  }
+
+  public async listDriveApplications(
+    actor: AuthActor,
+    driveId: string,
+    rawQuery: unknown,
+  ) {
+    await this.authorizeDriveReviewer(actor, driveId);
+    const query = parseApplicationInput(
+      listApplicationsQuerySchema,
+      rawQuery ?? {},
+    );
+
+    const res = await listApplicationsByDrive(
+      this.deps.docClient,
+      this.deps.tableName,
+      {
+        institutionId: actor.institutionId,
+        driveId,
+        status: query.status,
+        limit: query.limit,
+        cursor: query.cursor,
+        cursorSecret: this.deps.cursorSecret,
+      },
+    );
+
+    return {
+      items: res.items.map(toApplicationSummary),
+      ...(res.nextCursor ? { nextCursor: res.nextCursor } : {}),
+    };
+  }
+
+  public async updateApplicationStatus(
+    actor: AuthActor,
+    applicationId: string,
+    rawBody: unknown,
+    requestId: string,
+  ) {
+    const input = parseApplicationInput(updateApplicationStatusSchema, rawBody);
+    const existing = await getApplicationById(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      applicationId,
+    );
+    if (!existing) {
+      throw new NotFoundError('Application not found');
+    }
+
+    await this.authorizeDriveReviewer(actor, existing.driveId);
+
+    const updated = await updateApplicationStatusTransaction(
+      this.deps.docClient,
+      this.deps.tableName,
+      {
+        existing,
+        toStatus: input.status,
+        actorId: actor.userId,
+        notes: input.notes,
         requestId,
         nowIso: new Date().toISOString(),
       },
