@@ -23,3 +23,28 @@ Use `/v1` routes, JSON, UTC ISO timestamps, Zod validation, consistent errors (`
 | `GET` | `/v1/users/{userId}` | `TPO_ADMIN` (same inst) or Self | Retrieve user profile (`403` on cross-user IDOR or cross-institution access) |
 | `PATCH` | `/v1/users/me` | `TPO_ADMIN`, `STUDENT`, `RECRUITER` | Update safe self-editable fields (`fullName`, `cgpa`, `branch`, `graduationYear`, `enrollmentNumber`, `companyName`); strict schema rejects `role`, `accountStatus`, `institutionId`, `email` |
 | `PATCH` | `/v1/users/{userId}/status` | `TPO_ADMIN` (same inst, non-self) | Transition `accountStatus` (`PENDING_APPROVAL -> ACTIVE/DISABLED`, `ACTIVE <-> DISABLED`) via `ACCOUNT_TRANSITIONS`, sync Cognito `AdminDisableUser`/`AdminEnableUser` + `AdminUserGlobalSignOut`, and write `AUDIT` |
+
+## Phase 5 Placement Workflows (`/v1/drives`, `/v1/applications`, `/v1/interviews`, `/v1/offers`)
+
+| Method | Route | Allowed Roles | Purpose |
+|---|---|---|---|
+| `POST` | `/v1/drives` | `TPO_ADMIN` | Create `DRAFT` drive in actor institution, validate active institution recruiters, update `STATS/DRIVES`, and write `AUDIT` |
+| `GET` | `/v1/drives` | `TPO_ADMIN`, `STUDENT`, `RECRUITER` | TPO lists institution drives (`GSI1`/`GSI2` + cursor); Student sees `OPEN` drives with eligibility; Recruiter sees assigned drives (`GSI2`) |
+| `GET` | `/v1/drives/{driveId}` | `TPO_ADMIN`, `STUDENT` (`OPEN` only), assigned `RECRUITER` | Retrieve drive details (plus eligibility for students or assigned recruiters list for TPO) |
+| `GET` | `/v1/drives/{driveId}/eligibility` | `STUDENT` | Evaluate CGPA, allowed branches, graduation years, deadline, status, and prior application status |
+| `PATCH` | `/v1/drives/{driveId}` | `TPO_ADMIN` | Edit mutable fields on non-terminal drives with optimistic locking + `AUDIT` |
+| `PATCH` | `/v1/drives/{driveId}/status` | `TPO_ADMIN` | Transition drive status via `DRIVE_TRANSITIONS` (`DRAFT -> OPEN -> CLOSED -> COMPLETED/CANCELLED`) + `STATS` + `AUDIT` |
+| `POST` | `/v1/drives/{driveId}/recruiters` | `TPO_ADMIN` | Assign active institution recruiters to drive |
+| `DELETE` | `/v1/drives/{driveId}/recruiters/{recruiterId}` | `TPO_ADMIN` | Unassign recruiter from drive with `AUDIT` |
+| `POST` | `/v1/drives/{driveId}/applications` | `STUDENT` | Idempotent (`Idempotency-Key`), eligibility-enforced apply with atomic `APPLICANT_GUARD` + stats + `AUDIT` + notification |
+| `GET` | `/v1/applications/me` | `STUDENT` | Paginated student applications (`GSI1` + status filter + signed cursor) |
+| `GET` | `/v1/drives/{driveId}/applications` | `TPO_ADMIN`, assigned `RECRUITER` | Paginated drive applicants (`GSI2` + status filter + signed cursor) |
+| `GET` | `/v1/applications/{applicationId}` | `TPO_ADMIN`, owner `STUDENT`, assigned `RECRUITER` | Get application detail with interview rounds and offer |
+| `PATCH` | `/v1/applications/{applicationId}/withdraw` | Owner `STUDENT` | Withdraw non-terminal application via `APPLICATION_TRANSITIONS` + stats + `AUDIT` + notification |
+| `PATCH` | `/v1/applications/{applicationId}/status` | `TPO_ADMIN`, assigned `RECRUITER` | Shortlist, select, or reject candidate via `APPLICATION_TRANSITIONS` + stats + `AUDIT` + notification |
+| `POST` | `/v1/applications/{applicationId}/interviews` | `TPO_ADMIN`, assigned `RECRUITER` | Schedule numbered interview round (`SHORTLISTED/INTERVIEW_SCHEDULED`) + `AUDIT` + notification |
+| `GET` | `/v1/applications/{applicationId}/interviews` | `TPO_ADMIN`, owner `STUDENT`, assigned `RECRUITER` | List rounds sorted by `INTERVIEW#<round>#<id>` |
+| `PATCH` | `/v1/applications/{applicationId}/interviews/{roundNumber}/{interviewId}` | `TPO_ADMIN`, assigned `RECRUITER` | Evaluate round outcome (`PASSED`/`FAILED`/`CANCELLED`/`NO_SHOW`) + `AUDIT` + notification |
+| `POST` | `/v1/applications/{applicationId}/offer` | `TPO_ADMIN`, assigned `RECRUITER` | Issue job offer on `SELECTED` application (`SELECTED -> OFFER_ISSUED`) + `AUDIT` + notification |
+| `GET` | `/v1/offers/me` | `STUDENT` | List student offers (`GSI1`) with signed cursor |
+| `PATCH` | `/v1/offers/{applicationId}/respond` | Owner `STUDENT` (`ACCEPTED`/`DECLINED`) or reviewer (`REVOKED`) | Respond to or revoke offer via `OFFER_TRANSITIONS` + `AUDIT` + notification |

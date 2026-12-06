@@ -3,6 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ProfileSection } from '@/components/ProfileSection';
 import { MobileApiError } from '@/services/auth-api';
 import {
+  fetchMobileDrives,
+  updateMobileDriveStatus,
+  type MobileDriveItem,
+} from '@/services/placement-api';
+import {
   fetchMobileUsers,
   updateMobileUserStatus,
   type MobileManagedUser,
@@ -10,26 +15,46 @@ import {
 
 export default function TpoHomeScreen() {
   const [users, setUsers] = useState<MobileManagedUser[]>([]);
+  const [drives, setDrives] = useState<MobileDriveItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetchMobileUsers({
-          role: 'RECRUITER',
-          status: 'PENDING_APPROVAL',
-        });
-        setUsers(res.items);
+        const [usersRes, drivesRes] = await Promise.all([
+          fetchMobileUsers({
+            role: 'RECRUITER',
+            status: 'PENDING_APPROVAL',
+          }),
+          fetchMobileDrives(),
+        ]);
+        setUsers(usersRes?.items ?? []);
+        setDrives(drivesRes?.items ?? []);
       } catch (err) {
         setErrorMsg(
-          err instanceof MobileApiError ? err.message : 'Unable to load users',
+          err instanceof MobileApiError
+            ? err.message
+            : 'Unable to load TPO data',
         );
       } finally {
         setLoading(false);
       }
     })();
   }, []);
+
+  const handlePublishDrive = async (driveId: string) => {
+    try {
+      const res = await updateMobileDriveStatus(driveId, 'OPEN');
+      setDrives((prev) =>
+        prev.map((d) => (d.driveId === driveId ? res.drive : d)),
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof MobileApiError ? err.message : 'Drive publish failed',
+      );
+    }
+  };
 
   const handleApprove = async (userId: string) => {
     try {
@@ -70,6 +95,34 @@ export default function TpoHomeScreen() {
                   style={styles.approveBtn}
                 >
                   <Text style={styles.approveText}>Approve</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))
+        )}
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.heading}>Placement Drives</Text>
+        {drives.length === 0 ? (
+          <Text style={styles.muted}>No placement drives found.</Text>
+        ) : (
+          drives.map((d) => (
+            <View key={d.driveId} style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>
+                  {d.title} ({d.companyName})
+                </Text>
+                <Text style={styles.muted}>
+                  {d.packageLpa} LPA · {d.status}
+                </Text>
+              </View>
+              {d.status === 'DRAFT' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void handlePublishDrive(d.driveId)}
+                  style={styles.approveBtn}
+                >
+                  <Text style={styles.approveText}>Publish</Text>
                 </Pressable>
               ) : null}
             </View>

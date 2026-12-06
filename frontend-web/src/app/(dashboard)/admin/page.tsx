@@ -1,3 +1,4 @@
+import { TpoDrivesPanel } from '@/features/drives/components/TpoDrivesPanel';
 import { ProfileCard } from '@/features/users/components/ProfileCard';
 import { UserManagementPanel } from '@/features/users/components/UserManagementPanel';
 import { requireServerRole } from '@/lib/bff/session';
@@ -7,6 +8,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <ProfileCard initialUser={user} />
+      <TpoDrivesPanel />
       <UserManagementPanel currentAdminId={user.userId} />
     </div>
   );

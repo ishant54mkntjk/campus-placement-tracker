@@ -90,6 +90,11 @@ describe('Mobile RoleGate and TPO Recruiter Approval UI', () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
+        json: async () => ({ items: [] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
         json: async () => ({
           user: {
             userId: 'usr_rec_1',
