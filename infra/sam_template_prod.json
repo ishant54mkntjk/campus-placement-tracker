@@ -30,6 +30,23 @@
       "NoEcho": true,
       "MinLength": 16,
       "Description": "Secret key used to sign DynamoDB pagination cursors (supply via SAM parameters or SSM SecureString)."
+    },
+    "RazorpayKeyId": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Razorpay TEST MODE key ID (rzp_test_*) for recruiter drive participation payments."
+    },
+    "RazorpayKeySecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "Default": "",
+      "Description": "Razorpay TEST MODE key secret (supply via SSM SecureString / Secrets Manager)."
+    },
+    "RazorpayWebhookSecret": {
+      "Type": "String",
+      "NoEcho": true,
+      "Default": "",
+      "Description": "Razorpay webhook signing secret (supply via SSM SecureString / Secrets Manager)."
     }
   },
   "Conditions": {
@@ -1156,6 +1173,89 @@
               "ApiId": { "Ref": "CampusPlacementHttpApi" },
               "Path": "/v1/uploads/{uploadId}",
               "Method": "DELETE"
+            }
+          }
+        }
+      }
+    },
+    "PaymentsFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/payments",
+        "Handler": "index.handler",
+        "Description": "Razorpay TEST MODE recruiter drive participation payments, webhooks, and TPO refunds Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            },
+            "RAZORPAY_KEY_ID": {
+              "Ref": "RazorpayKeyId"
+            },
+            "RAZORPAY_KEY_SECRET": {
+              "Ref": "RazorpayKeySecret"
+            },
+            "RAZORPAY_WEBHOOK_SECRET": {
+              "Ref": "RazorpayWebhookSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "PaymentsCreateOrder": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments/orders",
+              "Method": "POST"
+            }
+          },
+          "PaymentsVerify": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments/verify",
+              "Method": "POST"
+            }
+          },
+          "PaymentsList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments",
+              "Method": "GET"
+            }
+          },
+          "PaymentsRefund": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments/{paymentId}/refund",
+              "Method": "POST"
+            }
+          },
+          "PaymentsWebhook": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments/webhook",
+              "Method": "POST",
+              "Auth": {
+                "Authorizer": "NONE"
+              }
             }
           }
         }
