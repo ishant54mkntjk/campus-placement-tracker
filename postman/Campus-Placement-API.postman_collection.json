@@ -854,6 +854,26 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Razorpay Test Webhook - Payment Failed (Failure Handling)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-razorpay-signature", "value": "<hmac-sha256-webhook-signature>" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"payment.failed\",\n  \"payload\": {\n    \"payment\": {\n      \"entity\": {\n        \"id\": \"pay_test_failed_123\",\n        \"order_id\": \"{{razorpayOrderId}}\",\n        \"status\": \"failed\",\n        \"error_description\": \"Payment failed in Razorpay Test Mode\"\n      }\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/webhook",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments", "webhook"]
+            }
+          },
+          "response": []
         }
       ]
     }
