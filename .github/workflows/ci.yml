@@ -78,4 +78,4 @@ jobs:
       - uses: aws-actions/setup-sam@v2
       - run: |
           cd backend && npm ci && npm run build
-      - run: sam validate --template infra/sam_template_prod.json
+      - run: sam validate --template infra/sam_template_prod.json --region ap-south-1
