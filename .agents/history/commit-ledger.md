@@ -20,12 +20,13 @@
 | 10 | `f684657` | 2026-12-07 | Phase 5 (Placement — Unit 4) | `Add student drive discovery, recruiter scoping, and eligibility evaluation APIs` | Verified & pushed |
 | 11 | `a863bf9` | 2026-12-07 | Phase 5 (Placement — Unit 5) | `Add student drive application, idempotency, withdrawal, and self-listing APIs` | Verified & pushed |
 | 12 | `3cfb8ba` | 2026-12-07 | Phase 5 (Placement — Unit 6) | `Add recruiter applicant review, shortlisting, interview evaluation, and offer APIs` | Verified & pushed |
+| 13 | `9b00c49` | 2026-12-07 | Phase 5 (Placement — Unit 7) | `Add web and mobile placement workflows, Postman collection, tests, and Phase 5 docs` | Verified & pushed |
 
 ## Pending / Current Milestone
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 5 (Unit 7) | `Add web and mobile placement workflows, Postman collection, tests, and Phase 5 docs` | `frontend-web/`, `frontend-mobile/`, `postman/`, `docs/`, `.agents/history/` |
+| CI Fix | `Share canonical role contract without Expo tsconfig dependency in backend CI` | `frontend-web/src/types/roles.ts`, `frontend-mobile/src/types/roles.ts`, `tests/backend/unit/roles-contract.test.ts`, `commit-ledger.md` |
 
 ## Phase Status Tracker
 
@@ -33,6 +34,6 @@
 - **Phase 2 (AWS foundation — DynamoDB single-table, Cognito, Lambda, API Gateway, Private S3, SAM JSON):** Completed & pushed (`f2a83bb`)
 - **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** Completed & pushed (`2a87143`)
 - **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** Completed & pushed (`92bcd75`)
-- **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** Units 1–6 pushed (`5f82985`..`3cfb8ba`); Unit 7 committing (`hash recorded on next update`)
+- **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** Completed & pushed (`5f82985`..`9b00c49`)
 - **Phase 6 (Offline SQLite/outbox, S3 uploads, Razorpay Test Mode, WebSocket, Notifications, Audit, Charts, Pagination, Security):** Pending
 - **Phase 7 (Full testing, E2E, Lighthouse/performance, AWS deployment, Web URL, APK, Postman, Demo video):** Pending
