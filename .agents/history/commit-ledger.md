@@ -33,12 +33,14 @@
 | 23 | `3208e21` | 2026-12-07 | Phase 7 (Unit 2) | `Add Razorpay test-mode integration, payment validators, and DynamoDB repository` | Verified & pushed |
 | 24 | `20d05c1` | 2026-12-07 | Phase 7 (Unit 3) | `Add recruiter payment order, verification, webhook, and TPO refund APIs` | Verified & pushed |
 | 25 | `1b46e79` | 2026-12-07 | Phase 7 (Unit 4) | `Integrate private S3 uploads and Razorpay payments into web and mobile` | Verified & pushed |
+| 26 | `0d1c171` | 2026-12-07 | Phase 7 (Unit 5) | `Document private uploads, Razorpay test mode, Postman requests, and Phase 7 history` | Verified & pushed |
+| 27 | `439422e` | 2026-12-07 | Phase 8 (Unit 1) | `Add mobile SQLite offline cache, outbox sync, and backend withdrawal idempotency` | Verified & pushed |
 
 ## Pending / Current Milestone
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 7 (Units 1–5) | Private S3 uploads, Razorpay Test Mode payments, Web/Mobile UI, and docs | `backend/`, `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `docs/`, `tests/` |
+| Phase 8 (Units 1–2) | Mobile offline SQLite cache/outbox sync, idempotency, MVP verification, and docs | `backend/`, `frontend-mobile/`, `tests/backend/`, `README.md`, `.agents/history/` |
 
 ## Phase Status Tracker
 

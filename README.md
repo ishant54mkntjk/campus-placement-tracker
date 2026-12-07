@@ -38,3 +38,21 @@ This starter is documentation and directory scaffolding only. It does not claim 
   2. Complete payment in Razorpay Test Mode (e.g., Razorpay test UPI `success@razorpay` or Razorpay test card).
   3. Verify signature via `POST /v1/payments/verify` or replay `payment.captured` webhook with valid `x-razorpay-signature`.
   4. Duplicate webhooks and invalid transitions are rejected/handled idempotently; `TPO_ADMIN` can issue refunds via `POST /v1/payments/{paymentId}/refund`.
+
+## Mobile Offline Support & Complete MVP Status (Phase 8)
+
+### Expo SQLite Offline Cache & Sync Outbox
+- **Local Persistence (`expo-sqlite`):** Stores authenticated user metadata, placement drives, and student applications scoped by `(userId, institutionId)`.
+- **Durable Outbox (`offline_outbox`):** Queues only safe student placement actions (`APPLY_DRIVE`, `WITHDRAW_APPLICATION`) with unique `opId` and `Idempotency-Key` values that survive app restarts and deduplicate repeated offline taps.
+- **Safety Boundaries:** Payments, refunds, and offer issuance are strictly blocked from offline queueing (`assertSupportedOfflineOperation`).
+- **Connectivity & Sync Engine:** Uses `expo-network` to detect reconnection, syncs with bounded exponential backoff (up to 5 retries), pauses on `401` expired auth until re-login, retains `409` conflicts clearly without complex merge heuristics, and refreshes cached server data after syncing.
+
+### MVP Feature Completion Status
+- **Backend (`backend/`):** Passwordless Cognito Email OTP auth, RBAC & institution isolation, DynamoDB single-table placement workflows (drives, applications, interviews, offers), SES + WebSocket real-time notifications, immutable TPO audit logs, private S3 pre-signed uploads, and Razorpay Test-Mode recruiter payments.
+- **Web (`frontend-web/`):** Next.js BFF proxy, server-guarded `TPO_ADMIN`, `STUDENT`, and `RECRUITER` dashboards, notification bell + WebSocket updates, private S3 upload panels, and recruiter/TPO payment management.
+- **Mobile (`frontend-mobile/`):** Expo Router role-gated app with SecureStore tokens, real-time notifications, private S3 resume/offer access, and Expo SQLite offline cache + outbox synchronization.
+
+### Local Setup & Verification Commands
+- Backend: `npm --prefix backend install`, `npm --prefix backend run typecheck`, `npm --prefix backend run test:coverage`, `npm --prefix backend run build`
+- Web: `npm --prefix frontend-web install`, `npm --prefix frontend-web run typecheck`, `npm --prefix frontend-web run test:coverage`, `npm --prefix frontend-web run build`
+- Mobile: `npm --prefix frontend-mobile install`, `npm --prefix frontend-mobile run typecheck`, `npm --prefix frontend-mobile run test:coverage`
