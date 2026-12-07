@@ -12,6 +12,10 @@ import {
   markNotificationAsRead,
 } from '../repositories/notification-repository.js';
 import { listUsersByInstitution } from '../repositories/user-repository.js';
+import {
+  createWebSocketManagementClient,
+  deliverRealtimeNotificationHint,
+} from './realtime-service.js';
 import { NotFoundError, ValidationError } from '../shared/errors/app-error.js';
 import {
   listNotificationsQuerySchema,
@@ -162,7 +166,7 @@ export async function dispatchEventNotification(
   if (uniqueUsers.length === 0) return [];
   const createdAtIso = input.nowIso ?? new Date().toISOString();
 
-  return createNotificationsBatch(
+  const created = await createNotificationsBatch(
     docClient,
     tableName,
     uniqueUsers.map((userId) => ({
@@ -177,6 +181,26 @@ export async function dispatchEventNotification(
       createdAtIso,
     })),
   );
+
+  const wsEndpoint = process.env.WEBSOCKET_MANAGEMENT_ENDPOINT?.trim();
+  if (wsEndpoint) {
+    try {
+      await deliverRealtimeNotificationHint({
+        docClient,
+        tableName,
+        apigwClient: createWebSocketManagementClient(wsEndpoint),
+        institutionId: input.institutionId,
+        userIds: uniqueUsers,
+        eventType: input.eventType,
+        entityKind: input.entityKind,
+        entityId: input.entityId,
+      });
+    } catch {
+      // Real-time hint delivery is best-effort; persistent DynamoDB notification is source of truth.
+    }
+  }
+
+  return created;
 }
 
 export async function notifyActiveStudentsOfPublishedDrive(

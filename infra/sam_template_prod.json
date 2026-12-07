@@ -938,6 +938,112 @@
           }
         }
       }
+    },
+    "CampusPlacementWebSocketApi": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "campus-placement-ws-${AppEnv}"
+        },
+        "ProtocolType": "WEBSOCKET",
+        "RouteSelectionExpression": "$request.body.action"
+      }
+    },
+    "RealtimeFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/realtime",
+        "Handler": "index.handler",
+        "Description": "Authenticated WebSocket $connect/$disconnect/$default handler.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ]
+      }
+    },
+    "RealtimeInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": { "Ref": "RealtimeFunction" },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${CampusPlacementWebSocketApi}/*"
+        }
+      }
+    },
+    "WebSocketIntegration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" },
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::Sub": "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RealtimeFunction.Arn}/invocations"
+        }
+      }
+    },
+    "WebSocketConnectRoute": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" },
+        "RouteKey": "$connect",
+        "Target": {
+          "Fn::Sub": "integrations/${WebSocketIntegration}"
+        }
+      }
+    },
+    "WebSocketDisconnectRoute": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" },
+        "RouteKey": "$disconnect",
+        "Target": {
+          "Fn::Sub": "integrations/${WebSocketIntegration}"
+        }
+      }
+    },
+    "WebSocketDefaultRoute": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" },
+        "RouteKey": "$default",
+        "Target": {
+          "Fn::Sub": "integrations/${WebSocketIntegration}"
+        }
+      }
+    },
+    "WebSocketDeployment": {
+      "Type": "AWS::ApiGatewayV2::Deployment",
+      "DependsOn": [
+        "WebSocketConnectRoute",
+        "WebSocketDisconnectRoute",
+        "WebSocketDefaultRoute"
+      ],
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" }
+      }
+    },
+    "WebSocketStage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": { "Ref": "CampusPlacementWebSocketApi" },
+        "DeploymentId": { "Ref": "WebSocketDeployment" },
+        "StageName": { "Ref": "AppEnv" }
+      }
     }
   },
   "Outputs": {

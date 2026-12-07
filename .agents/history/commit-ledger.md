@@ -24,6 +24,7 @@
 | 14 | `2d27870` | 2026-12-07 | CI Fix | `Share canonical role contract without Expo tsconfig dependency in backend CI` | Verified & pushed |
 | 15 | `6be2386` | 2026-12-07 | Phase 6 (Unit 1) | `Add notification domain models, validators, and DynamoDB repositories` | Verified & pushed |
 | 16 | `d8bbcd3` | 2026-12-07 | Phase 6 (Unit 2) | `Add notification APIs and placement event notification triggers` | Verified & pushed |
+| 17 | `0fb847e` | 2026-12-07 | Phase 6 (Unit 3) | `Add SES transactional email integration, templates, and idempotent delivery` | Verified & pushed |
 
 ## Pending / Current Milestone
 

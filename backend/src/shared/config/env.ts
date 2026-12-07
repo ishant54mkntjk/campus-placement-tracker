@@ -43,6 +43,7 @@ export const backendEnvSchema = z.object({
   SES_VERIFIED_IDENTITY_ARN: optionalNonEmptyString,
   ALLOWED_CORS_ORIGINS: optionalNonEmptyString,
   CURSOR_HMAC_SECRET: optionalSecretString,
+  WEBSOCKET_MANAGEMENT_ENDPOINT: optionalNonEmptyString,
 });
 
 export type BackendEnv = z.infer<typeof backendEnvSchema>;
