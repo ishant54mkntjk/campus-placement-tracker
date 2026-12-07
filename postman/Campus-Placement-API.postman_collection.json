@@ -573,14 +573,102 @@
     },
     {
       "name": "Notifications",
-      "item": []
+      "item": [
+        {
+          "name": "List My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications?unreadOnly=false&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "notifications"],
+              "query": [
+                { "key": "unreadOnly", "value": "false" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Unread Notification Count",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications/unread-count",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "notifications", "unread-count"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Notification Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"createdAt\": \"2027-01-10T10:00:00Z\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications/{{notificationId}}/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "notifications", "{{notificationId}}", "read"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/notifications/read-all",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "notifications", "read-all"]
+            }
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "Dashboard and Audit",
-      "item": []
+      "item": [
+        {
+          "name": "List Institution Audit Logs (TPO_ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/audit?limit=25",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "audit"],
+              "query": [{ "key": "limit", "value": "25" }]
+            }
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "Realtime",
+      "description": "Connect via WebSocket to {{wsUrl}}?token={{accessToken}}. Send {\"action\":\"ping\"} for heartbeat. Server pushes NOTIFICATION_CREATED frames; clients refetch canonical state via GET /v1/notifications.",
       "item": []
     }
   ]

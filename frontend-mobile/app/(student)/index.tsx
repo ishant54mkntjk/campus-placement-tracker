@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { NotificationsPanel } from '@/components/NotificationsPanel';
 import { ProfileSection } from '@/components/ProfileSection';
 import { MobileApiError } from '@/services/auth-api';
 import {
@@ -91,6 +92,7 @@ export default function StudentHomeScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <ProfileSection />
+      <NotificationsPanel />
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
       <View style={styles.card}>

@@ -14,5 +14,9 @@ TPO posts drive → student applies → recruiter shortlists → interview round
 ## Start in Antigravity
 Open this repository root. Before asking for code, tell Antigravity to read `.agents/instructions.md`, `.agents/skills/skills.yaml`, `docs/folder-architecture.md`, and latest `.agents/history/` entry. Use the bootstrap prompt in `docs/ANTIGRAVITY-BOOTSTRAP-PROMPT.md`.
 
+## Notifications, SES & Real-time WebSocket
+- Persistent in-app notifications (`TIME#` / `UNREAD#` single-table keys) are the source of truth; API Gateway WebSocket (`$connect`, `$disconnect`, `$default`) pushes lightweight `NOTIFICATION_CREATED` hints and cleans up stale `GoneException` connections.
+- Amazon SES (`ap-south-1`) sends idempotent transactional emails via `SES_FROM_EMAIL` / `SesVerifiedIdentityArn`; in SES Sandbox mode, test recipient emails must be verified in SES.
+
 ## Important
 This starter is documentation and directory scaffolding only. It does not claim application code, AWS resources, tests, coverage, APK or deployment are complete. Do not deploy billable resources without explicit approval.

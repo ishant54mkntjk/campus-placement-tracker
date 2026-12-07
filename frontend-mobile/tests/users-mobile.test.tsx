@@ -68,9 +68,40 @@ describe('Mobile RoleGate and TPO Recruiter Approval UI', () => {
       },
     });
 
-    const fetchMock = jest
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce({
+    const fetchMock = jest.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/v1/notifications')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ items: [], unreadCount: 0 }),
+        } as Response;
+      }
+      if (url.includes('/v1/drives')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ items: [] }),
+        } as Response;
+      }
+      if (init?.method === 'PATCH' && url.includes('/status')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              userId: 'usr_rec_1',
+              institutionId: 'inst_default',
+              email: 'hr@acme.com',
+              fullName: 'Priya HR',
+              role: 'RECRUITER',
+              accountStatus: 'ACTIVE',
+              emailVerified: true,
+            },
+          }),
+        } as Response;
+      }
+      return {
         ok: true,
         status: 200,
         json: async () => ({
@@ -86,27 +117,8 @@ describe('Mobile RoleGate and TPO Recruiter Approval UI', () => {
             },
           ],
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ items: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          user: {
-            userId: 'usr_rec_1',
-            institutionId: 'inst_default',
-            email: 'hr@acme.com',
-            fullName: 'Priya HR',
-            role: 'RECRUITER',
-            accountStatus: 'ACTIVE',
-            emailVerified: true,
-          },
-        }),
-      } as Response);
+      } as Response;
+    });
     global.fetch = fetchMock;
 
     const ui = await render(<TpoHomeScreen />);

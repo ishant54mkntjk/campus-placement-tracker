@@ -19,6 +19,7 @@ const optionalNonEmpty = z.preprocess(
 
 export const publicWebEnvSchema = z.object({
   NEXT_PUBLIC_API_BASE_URL: optionalUrl,
+  NEXT_PUBLIC_WS_URL: optionalUrl,
   NEXT_PUBLIC_COGNITO_USER_POOL_ID: optionalNonEmpty,
   NEXT_PUBLIC_COGNITO_CLIENT_ID: optionalNonEmpty,
 });
@@ -28,6 +29,7 @@ export type PublicWebEnv = z.infer<typeof publicWebEnvSchema>;
 export function parsePublicWebEnv(
   source: Record<string, string | undefined> = {
     NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+    NEXT_PUBLIC_WS_URL: process.env.NEXT_PUBLIC_WS_URL,
     NEXT_PUBLIC_COGNITO_USER_POOL_ID:
       process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID,
     NEXT_PUBLIC_COGNITO_CLIENT_ID: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID,

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { NotificationBell } from '@/features/notifications/components/NotificationBell';
 import { requireServerRole } from '@/lib/bff/session';
 
 export default async function AdminLayout({
@@ -18,6 +19,7 @@ export default async function AdminLayout({
             Campus Administration
           </h1>
         </div>
+        <NotificationBell />
       </header>
       {children}
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { NotificationsPanel } from '@/components/NotificationsPanel';
 import { ProfileSection } from '@/components/ProfileSection';
 import { MobileApiError } from '@/services/auth-api';
 import {
@@ -72,6 +73,7 @@ export default function TpoHomeScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <ProfileSection />
+      <NotificationsPanel />
       <View style={styles.section}>
         <Text style={styles.heading}>Pending Recruiter Approvals</Text>
         {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}

@@ -8,6 +8,12 @@
       "enabled": true
     },
     {
+      "key": "DEPLOYED_WS_URL",
+      "value": "wss://REPLACE-WITH-DEPLOYED-WS.example.com/dev",
+      "type": "default",
+      "enabled": true
+    },
+    {
       "key": "accessToken",
       "value": "",
       "type": "secret",

@@ -1133,6 +1133,12 @@
       "Value": {
         "Ref": "CampusPlacementUserPoolClient"
       }
+    },
+    "WebSocketUrl": {
+      "Description": "WSS endpoint URL for API Gateway WebSocket real-time notifications",
+      "Value": {
+        "Fn::Sub": "wss://${CampusPlacementWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/${AppEnv}"
+      }
     }
   }
 }

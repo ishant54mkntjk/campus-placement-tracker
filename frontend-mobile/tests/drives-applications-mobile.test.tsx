@@ -20,37 +20,21 @@ describe('Mobile Phase 5 Student Placement Discovery & Apply UI', () => {
   });
 
   it('loads open drives and submits an application', async () => {
-    const fetchMock = jest
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            items: [
-              {
-                driveId: 'drv_1',
-                title: 'Acme SDE 2027',
-                companyName: 'Acme Corp',
-                jobRole: 'SDE 1',
-                location: 'Bengaluru',
-                packageLpa: 18,
-                minCgpa: 7.5,
-                status: 'OPEN',
-                hasApplied: false,
-                eligibility: { eligible: true, reasons: [] },
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ items: [] }), { status: 200 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ items: [] }), { status: 200 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
+    const fetchMock = jest.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/v1/notifications')) {
+        return new Response(JSON.stringify({ items: [], unreadCount: 0 }), {
+          status: 200,
+        });
+      }
+      if (
+        url.includes('/v1/applications/me') ||
+        url.includes('/v1/offers/me')
+      ) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }
+      if (init?.method === 'POST' && url.includes('/applications')) {
+        return new Response(
           JSON.stringify({
             application: {
               applicationId: 'app_1',
@@ -63,8 +47,28 @@ describe('Mobile Phase 5 Student Placement Discovery & Apply UI', () => {
             },
           }),
           { status: 201 },
-        ),
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              driveId: 'drv_1',
+              title: 'Acme SDE 2027',
+              companyName: 'Acme Corp',
+              jobRole: 'SDE 1',
+              location: 'Bengaluru',
+              packageLpa: 18,
+              minCgpa: 7.5,
+              status: 'OPEN',
+              hasApplied: false,
+              eligibility: { eligible: true, reasons: [] },
+            },
+          ],
+        }),
+        { status: 200 },
       );
+    });
     globalThis.fetch = fetchMock;
 
     const screen = await render(<StudentHomeScreen />);

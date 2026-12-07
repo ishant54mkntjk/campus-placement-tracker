@@ -48,3 +48,18 @@ Use `/v1` routes, JSON, UTC ISO timestamps, Zod validation, consistent errors (`
 | `POST` | `/v1/applications/{applicationId}/offer` | `TPO_ADMIN`, assigned `RECRUITER` | Issue job offer on `SELECTED` application (`SELECTED -> OFFER_ISSUED`) + `AUDIT` + notification |
 | `GET` | `/v1/offers/me` | `STUDENT` | List student offers (`GSI1`) with signed cursor |
 | `PATCH` | `/v1/offers/{applicationId}/respond` | Owner `STUDENT` (`ACCEPTED`/`DECLINED`) or reviewer (`REVOKED`) | Respond to or revoke offer via `OFFER_TRANSITIONS` + `AUDIT` + notification |
+
+## Phase 6 Notifications, Real-time WebSocket, SES & Audit (`/v1/notifications`, `/v1/audit`, `wss://`)
+
+| Method / RouteKey | Route | Allowed Roles | Purpose |
+|---|---|---|---|
+| `GET` | `/v1/notifications` | Authenticated User | Paginated user notifications (`TIME#` or `UNREAD#` when `unreadOnly=true`) + `unreadCount` + signed cursor |
+| `GET` | `/v1/notifications/unread-count` | Authenticated User | Fast `Select: COUNT` over `UNREAD#` sort-key prefix |
+| `PATCH` | `/v1/notifications/{notificationId}/read` | Owner User | Transactional mark-read (`TIME#` updated + `UNREAD#` deleted) |
+| `PATCH` | `/v1/notifications/read-all` | Authenticated User | Batch transactional clear of `UNREAD#` items |
+| `GET` | `/v1/audit` | `TPO_ADMIN` | Immutable institution-scoped audit logs (`GSI2` all, `GSI1` by `actorId`, Base by `entityType`+`entityId`, optional UTC `dateFrom`/`dateTo`); all mutations blocked (`403`) |
+| `WSS $connect` | `wss://.../{env}?token=...` | Authenticated User | Verifies Cognito JWT (`ACTIVE`, `emailVerified`) and saves TTL connection metadata in DynamoDB |
+| `WSS $disconnect` | `wss://.../{env}` | Connection Owner | Deletes `WSCONN#<connectionId>` |
+| `WSS $default` | `wss://.../{env}` | Connection Owner | Handles `{ "action": "ping" }` heartbeat; real-time `NOTIFICATION_CREATED` hints delivered via API Gateway Management API (auto-cleaning `410 GoneException`) |
+
+> **SES Sandbox Note:** Transactional emails use `SES_FROM_EMAIL` (`SesVerifiedIdentityArn` in `ap-south-1`). While an AWS account is in the Amazon SES Sandbox, both sender and recipient addresses must be verified in SES (`ap-south-1`). SES failures are logged safely and never lose persistent in-app notifications.

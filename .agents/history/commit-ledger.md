@@ -26,12 +26,13 @@
 | 16 | `d8bbcd3` | 2026-12-07 | Phase 6 (Unit 2) | `Add notification APIs and placement event notification triggers` | Verified & pushed |
 | 17 | `0fb847e` | 2026-12-07 | Phase 6 (Unit 3) | `Add SES transactional email integration, templates, and idempotent delivery` | Verified & pushed |
 | 18 | `a7377e4` | 2026-12-07 | Phase 6 (Unit 4) | `Add API Gateway WebSocket infrastructure and real-time notification delivery` | Verified & pushed |
+| 19 | `642a2e2` | 2026-12-07 | Phase 6 (Unit 5) | `Add immutable TPO audit logs API and admin activity interface` | Verified & pushed |
 
 ## Pending / Current Milestone
 
 | Phase | Proposed Commit Message | Scope |
 |---|---|---|
-| Phase 6 (Units 1–6) | Notifications, SES email, WebSocket real-time, Audit APIs, Web/Mobile UI & docs | `backend/`, `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `docs/`, `tests/` |
+| Phase 6 (Unit 6) | `Add web and mobile notifications UI, WebSocket client, tests, and Phase 6 docs` | `frontend-web/`, `frontend-mobile/`, `infra/`, `postman/`, `docs/`, `README.md`, `.env.example`, `.agents/history/` |
 
 ## Phase Status Tracker
 
@@ -40,6 +41,6 @@
 - **Phase 3 (Authentication — Cognito Email OTP, Web BFF cookies, Mobile SecureStore):** Completed & pushed (`2a87143`)
 - **Phase 4 (Role-based access — `TPO_ADMIN`, `STUDENT`, `RECRUITER`):** Completed & pushed (`92bcd75`)
 - **Phase 5 (Placement management — Drives, Applications, Shortlisting, Interviews, Results, Offers):** Completed & pushed (`5f82985`..`9b00c49`, CI fix `2d27870`)
-- **Phase 6 (Notifications, SES email, WebSocket real-time updates, Audit logs):** In progress
+- **Phase 6 (Notifications, SES email, WebSocket real-time updates, Audit logs):** Units 1–5 pushed (`6be2386`..`642a2e2`); Unit 6 committing (`hash recorded on next update`)
 - **Phase 6 (Offline SQLite/outbox, S3 uploads, Razorpay Test Mode, WebSocket, Notifications, Audit, Charts, Pagination, Security):** Pending
 - **Phase 7 (Full testing, E2E, Lighthouse/performance, AWS deployment, Web URL, APK, Postman, Demo video):** Pending
