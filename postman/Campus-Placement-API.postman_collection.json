@@ -7,7 +7,11 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "{{DEPLOYED_API_BASE_URL}}"
+      "value": "https://e0puwosoda.execute-api.ap-south-1.amazonaws.com/dev"
+    },
+    {
+      "key": "wsUrl",
+      "value": "wss://6ynfa36kbe.execute-api.ap-south-1.amazonaws.com/dev"
     },
     {
       "key": "accessToken",

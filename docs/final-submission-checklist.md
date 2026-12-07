@@ -7,29 +7,25 @@
 
 | Deliverable | Required Result | Current Status | Verified URL / Artifact & Notes |
 |---|---|---|---|
-| **Hosted Web Link** | Public working Vercel HTTPS URL + AWS backend | **BLOCKED** | Blocked on valid AWS credentials (`InvalidClientTokenId`) for SAM deployment and interactive Vercel CLI login (`vercel` not installed/authenticated). |
-| **APK Link** | Actual Android APK in Google Drive, anyone-with-link access | **BLOCKED** | Blocked on deployed AWS `HttpApiUrl` / `WebSocketUrl` / Cognito IDs, interactive `eas login` (`eas-cli` not installed), and authenticated Google Drive upload. |
+| **Hosted Web Link** | Public working Vercel HTTPS URL + AWS backend | **BLOCKED (Web) / PASS (AWS Backend)** | AWS Backend live at `https://e0puwosoda.execute-api.ap-south-1.amazonaws.com/dev` (`/v1/health` verified `200 OK`, Cognito `ap-south-1_ECmaqQbYx`, WebSocket `wss://6ynfa36kbe.execute-api.ap-south-1.amazonaws.com/dev`). Vercel CLI is logged out (`npx vercel login` required to deploy `frontend-web/`). |
+| **APK Link** | Actual Android APK in Google Drive, anyone-with-link access | **BLOCKED** | AWS outputs are ready for `EXPO_PUBLIC_*`, but EAS CLI is not logged in (`npx eas-cli login` required for `eas build -p android --profile preview`) and Google Drive upload requires user auth. |
 | **GitHub Repo** | Public repository with latest code on `main`, no secrets | **PASS** | `https://github.com/ishant54mkntjk/campus-placement-tracker` — Verified HTTP `200` via anonymous request; `.env.example` has placeholders only; zero tracked secret files. |
-| **3-Min Demo Video** | Public Loom or YouTube video | **BLOCKED** | Requires live deployed Web + Android APK and manual screen recording/upload by the user. Recording script ready at `docs/demo-video-script.md`. |
-| **Postman Collection** | Public collection with all APIs and deployed URLs | **BLOCKED** | Collection `postman/Campus-Placement-API.postman_collection.json` is complete and JSON-valid, but requires live deployed `baseUrl`/`wsUrl` and public Postman workspace sharing by the user. |
+| **3-Min Demo Video** | Public Loom or YouTube video | **BLOCKED** | Awaits live Vercel Web URL + Android APK and manual screen recording/public upload by the user (`docs/demo-video-script.md`). |
+| **Postman Collection** | Public collection with all APIs and deployed URLs | **BLOCKED** | `postman/Campus-Placement-API.postman_collection.json` and `postman/Campus-Placement-Environment.example.json` are updated with live AWS `baseUrl` & `wsUrl` (`VALID_POSTMAN_JSON`); awaiting public Postman workspace publish by user. |
 
-## 2. Exact Blockers Found During Phase 11
+## 2. Deployed AWS Backend Resources (`ap-south-1`, Stack: `campus-placement-tracker`)
 
-1. **AWS Credentials Invalid (`InvalidClientTokenId`):** `aws sts get-caller-identity` failed, blocking `sam build` + `sam deploy` (`infra/sam_template_prod.json`), SES identity verification check, `bootstrap-tpo-admin.ts`, `/v1/health` verification, and live Playwright E2E tests.
-2. **Vercel CLI Not Installed / Authenticated:** `vercel` CLI was not found on `PATH`.
-3. **Expo EAS CLI Not Installed / Authenticated:** `eas` CLI was not found on `PATH`, and `npx eas build -p android --profile preview` requires live AWS outputs + Expo account login.
-4. **Google Drive & Loom/YouTube:** Requires user authentication for APK upload (with anyone-with-link sharing) and public 3-minute demo video recording.
+- **HTTP API URL:** `https://e0puwosoda.execute-api.ap-south-1.amazonaws.com/dev` (`/v1/health` -> `200 OK`)
+- **WebSocket API URL:** `wss://6ynfa36kbe.execute-api.ap-south-1.amazonaws.com/dev`
+- **Cognito User Pool:** `ap-south-1_ECmaqQbYx` (App Client: `44pc5l5mpspsmjeanibf09abm8`)
+- **DynamoDB Single Table:** `campus-placement-dev` (`PAY_PER_REQUEST`, PITR disabled in `dev`)
+- **Private S3 Bucket:** `campus-placement-docs-dev-754767887425-ap-south-1` (all 4 PublicAccessBlock flags `true`)
+- **Lambdas:** 12 `nodejs22.x` (`arm64`) functions (`Health`, `Auth`, `Users`, `Drives`, `Applications`, `Interviews`, `Offers`, `Notifications`, `Realtime`, `Audit`, `Uploads`, `Payments`)
+- **SES Identity (`ap-south-1`):** `ishant3010y@gmail.com` (`VerificationStatus: Success`)
 
-## 3. Exact User Actions Required to Unblock & Complete Submission
+## 3. Exact Remaining User Actions (One Step at a Time)
 
-1. **Authenticate AWS CLI & Verify Prerequisites (`ap-south-1`):**
-   - Run `aws configure` (or `aws sso login`) with valid IAM credentials, confirm `aws sts get-caller-identity`, verify an SES sender identity in `ap-south-1`, and prepare `CursorHmacSecret` + Razorpay Test-Mode secrets (`rzp_test_*`).
-2. **Deploy AWS SAM Backend:**
-   - Follow `docs/deployment-preparation.md` Section 7 (`sam build --template-file infra/sam_template_prod.json` -> `sam deploy --guided --stack-name campus-placement-dev --region ap-south-1 --capabilities CAPABILITY_IAM`), then bootstrap `TPO_ADMIN`.
-3. **Deploy Web on Vercel (`frontend-web/`):**
-   - Run `npx vercel login` and `npx vercel --prod` from `frontend-web/` with the SAM output env vars, then update SAM `AllowedCorsOrigins` if needed.
-4. **Build & Upload Android APK (`frontend-mobile/`):**
-   - Set `EXPO_PUBLIC_*` env vars, run `npx eas-cli login` and `npx eas-cli build -p android --profile preview` inside `frontend-mobile/`, download the `.apk`, upload it to Google Drive, and set sharing to **Anyone with the link**.
-5. **Publish Postman & 3-Min Demo Video:**
-   - Import `postman/Campus-Placement-API.postman_collection.json` into Postman, set `baseUrl` and `wsUrl` to the deployed AWS outputs (never `localhost`), and publish a public Postman link.
-   - Record the 3-minute walkthrough following `docs/demo-video-script.md` and publish as **PUBLIC** on Loom or YouTube.
+1. **Vercel Login (Next Step):** Run `npx vercel login` in your terminal and complete browser authentication so I can deploy `frontend-web/` with the live AWS env vars.
+2. **EAS Login:** Run `npx eas-cli login` so I can build the preview Android APK (`com.campusplacement.tracker`).
+3. **Upload APK to Google Drive:** Download the built `.apk` from EAS, upload to Google Drive, and set sharing to **Anyone with the link**.
+4. **Publish Postman & 3-Min Demo Video:** Import `postman/Campus-Placement-API.postman_collection.json` into Postman and publish a public link; record and publish the 3-minute **PUBLIC** video following `docs/demo-video-script.md`.
