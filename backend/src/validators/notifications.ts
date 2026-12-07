@@ -18,13 +18,10 @@ export const listNotificationsQuerySchema = z
 
 export const markNotificationReadBodySchema = z
   .object({
-    createdAt: z
-      .string()
-      .trim()
-      .datetime({
-        offset: true,
-        message: 'createdAt must be a UTC ISO timestamp',
-      }),
+    createdAt: z.string().trim().datetime({
+      offset: true,
+      message: 'createdAt must be a UTC ISO timestamp',
+    }),
   })
   .strict();
 
