@@ -8,20 +8,24 @@ import {
   type UserRole,
 } from '../../../backend/src/types/roles.js';
 
+import {
+  USER_ROLES as WEB_USER_ROLES,
+  isUserRole as webIsUserRole,
+} from '../../../frontend-web/src/types/roles.js';
+
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDir, '..', '..', '..');
 
 describe('roles contract across backend, web, and mobile', () => {
-  it('defines the canonical roles exactly once in backend/src/types/roles.ts', () => {
+  it('defines the canonical roles identically in backend and standalone web', () => {
     const expected: readonly UserRole[] = ['TPO_ADMIN', 'STUDENT', 'RECRUITER'];
     expect(USER_ROLES).toEqual(expected);
+    expect(WEB_USER_ROLES).toEqual(expected);
+    expect(webIsUserRole('TPO_ADMIN')).toBe(true);
+    expect(webIsUserRole('OTHER')).toBe(false);
   });
 
-  it('re-exports the canonical role contract cleanly in web and mobile without duplicating definitions', () => {
-    const webRolesFile = fs.readFileSync(
-      path.join(repoRoot, 'frontend-web', 'src', 'types', 'roles.ts'),
-      'utf8',
-    );
+  it('re-exports the canonical role contract cleanly in mobile without duplicating definitions', () => {
     const mobileRolesFile = fs.readFileSync(
       path.join(repoRoot, 'frontend-mobile', 'src', 'types', 'roles.ts'),
       'utf8',
@@ -30,9 +34,7 @@ describe('roles contract across backend, web, and mobile', () => {
     const reExportPattern =
       /from\s+['"]\.\.\/\.\.\/\.\.\/backend\/src\/types\/roles['"]/;
 
-    expect(webRolesFile).toMatch(reExportPattern);
     expect(mobileRolesFile).toMatch(reExportPattern);
-    expect(webRolesFile).not.toContain('TPO_ADMIN');
     expect(mobileRolesFile).not.toContain('TPO_ADMIN');
   });
 

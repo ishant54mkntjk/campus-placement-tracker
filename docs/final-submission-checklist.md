@@ -7,7 +7,7 @@
 
 | Deliverable | Required Result | Current Status | Verified URL / Artifact & Notes |
 |---|---|---|---|
-| **Hosted Web Link** | Public working Vercel HTTPS URL + AWS backend | **BLOCKED (Web) / PASS (AWS Backend)** | AWS Backend live at `https://e0puwosoda.execute-api.ap-south-1.amazonaws.com/dev` (`/v1/health` verified `200 OK`, Cognito `ap-south-1_ECmaqQbYx`, WebSocket `wss://6ynfa36kbe.execute-api.ap-south-1.amazonaws.com/dev`). Vercel CLI is logged out (`npx vercel login` required to deploy `frontend-web/`). |
+| **Hosted Web Link** | Public working Vercel HTTPS URL + AWS backend | **PASS** | Web: `https://campus-placement-tracker-six.vercel.app` (`/` & `/login` -> `200 OK`, `/api/auth/me` -> `401`, API Gateway & S3 CORS configured). AWS Backend: `https://e0puwosoda.execute-api.ap-south-1.amazonaws.com/dev` (`/v1/health` -> `200 OK`, Cognito `ap-south-1_ECmaqQbYx`, WebSocket `wss://6ynfa36kbe.execute-api.ap-south-1.amazonaws.com/dev`). |
 | **APK Link** | Actual Android APK in Google Drive, anyone-with-link access | **BLOCKED** | AWS outputs are ready for `EXPO_PUBLIC_*`, but EAS CLI is not logged in (`npx eas-cli login` required for `eas build -p android --profile preview`) and Google Drive upload requires user auth. |
 | **GitHub Repo** | Public repository with latest code on `main`, no secrets | **PASS** | `https://github.com/ishant54mkntjk/campus-placement-tracker` — Verified HTTP `200` via anonymous request; `.env.example` has placeholders only; zero tracked secret files. |
 | **3-Min Demo Video** | Public Loom or YouTube video | **BLOCKED** | Awaits live Vercel Web URL + Android APK and manual screen recording/public upload by the user (`docs/demo-video-script.md`). |
