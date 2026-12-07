@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MobileUploadsCard } from '@/components/MobileUploadsCard';
 import { NotificationsPanel } from '@/components/NotificationsPanel';
 import { ProfileSection } from '@/components/ProfileSection';
+import {
+  loadCachedPlacementSnapshot,
+  saveCachedDrivesAndApplications,
+} from '@/offline/sqlite-store';
+import { useOfflineSync } from '@/offline/use-offline-sync';
 import { MobileApiError } from '@/services/auth-api';
 import {
   applyToMobileDrive,
@@ -15,38 +20,80 @@ import {
   type MobileDriveItem,
   type MobileOfferItem,
 } from '@/services/placement-api';
+import { useAuthStore } from '@/stores/auth-store';
 
 export default function StudentHomeScreen() {
+  const user = useAuthStore((s) => s.user);
   const [drives, setDrives] = useState<MobileDriveItem[]>([]);
   const [applications, setApplications] = useState<MobileApplicationItem[]>([]);
   const [offers, setOffers] = useState<MobileOfferItem[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const loadServerData = useCallback(async () => {
+    const [dRes, aRes, oRes] = await Promise.all([
+      fetchMobileDrives(),
+      fetchMobileMyApplications(),
+      fetchMobileMyOffers(),
+    ]);
+    setDrives(dRes.items);
+    setApplications(aRes.items);
+    setOffers(oRes.items);
+    if (user?.userId && user?.institutionId) {
+      await saveCachedDrivesAndApplications({
+        userId: user.userId,
+        institutionId: user.institutionId,
+        drives: dRes.items,
+        applications: aRes.items,
+      }).catch(() => {});
+    }
+  }, [user?.userId, user?.institutionId]);
+
+  const offlineSync = useOfflineSync({
+    userId: user?.userId,
+    institutionId: user?.institutionId,
+    refreshCache: loadServerData,
+  });
 
   useEffect(() => {
     void (async () => {
+      if (user?.userId && user?.institutionId) {
+        try {
+          const cached = await loadCachedPlacementSnapshot(
+            user.userId,
+            user.institutionId,
+          );
+          if (cached.drives.length > 0 || cached.applications.length > 0) {
+            setDrives(cached.drives);
+            setApplications(cached.applications);
+          }
+        } catch {
+          // SQLite unavailable in non-mocked unit tests
+        }
+      }
       try {
-        const [dRes, aRes, oRes] = await Promise.all([
-          fetchMobileDrives(),
-          fetchMobileMyApplications(),
-          fetchMobileMyOffers(),
-        ]);
-        setDrives(dRes.items);
-        setApplications(aRes.items);
-        setOffers(oRes.items);
+        await loadServerData();
       } catch (err) {
-        setErrorMsg(
-          err instanceof MobileApiError
-            ? err.message
-            : 'Unable to load placement drives',
-        );
+        if (err instanceof MobileApiError) {
+          setErrorMsg(err.message);
+        } else {
+          setOfflineNotice('Offline mode: showing cached placement data.');
+        }
       } finally {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [loadServerData, user?.userId, user?.institutionId]);
 
   const handleApply = async (driveId: string) => {
+    setErrorMsg(null);
+    setOfflineNotice(null);
+    if (!offlineSync.isOnline && user?.userId && user?.institutionId) {
+      await offlineSync.queueAction('APPLY_DRIVE', driveId, {});
+      setOfflineNotice('Queued drive application for offline sync.');
+      return;
+    }
     try {
       const res = await applyToMobileDrive(driveId);
       setApplications((prev) => [res.application, ...prev]);
@@ -56,13 +103,25 @@ export default function StudentHomeScreen() {
         ),
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof MobileApiError ? err.message : 'Application failed',
-      );
+      if (err instanceof MobileApiError) {
+        setErrorMsg(err.message);
+      } else if (user?.userId && user?.institutionId) {
+        await offlineSync.queueAction('APPLY_DRIVE', driveId, {});
+        setOfflineNotice('Network unavailable. Queued application offline.');
+      } else {
+        setErrorMsg('Application failed');
+      }
     }
   };
 
   const handleWithdraw = async (applicationId: string) => {
+    setErrorMsg(null);
+    setOfflineNotice(null);
+    if (!offlineSync.isOnline && user?.userId && user?.institutionId) {
+      await offlineSync.queueAction('WITHDRAW_APPLICATION', applicationId, {});
+      setOfflineNotice('Queued application withdrawal for offline sync.');
+      return;
+    }
     try {
       const res = await withdrawMobileApplication(applicationId);
       setApplications((prev) =>
@@ -71,9 +130,18 @@ export default function StudentHomeScreen() {
         ),
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof MobileApiError ? err.message : 'Withdrawal failed',
-      );
+      if (err instanceof MobileApiError) {
+        setErrorMsg(err.message);
+      } else if (user?.userId && user?.institutionId) {
+        await offlineSync.queueAction(
+          'WITHDRAW_APPLICATION',
+          applicationId,
+          {},
+        );
+        setOfflineNotice('Network unavailable. Queued withdrawal offline.');
+      } else {
+        setErrorMsg('Withdrawal failed');
+      }
     }
   };
 
@@ -95,6 +163,56 @@ export default function StudentHomeScreen() {
       <ProfileSection />
       <NotificationsPanel />
       <MobileUploadsCard category="resumes" title="My Resumes (Private S3)" />
+      {offlineSync.outboxItems.length > 0 ||
+      !offlineSync.isOnline ||
+      offlineNotice ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>
+            Offline & Sync Outbox ({offlineSync.isOnline ? 'Online' : 'Offline'}
+            )
+          </Text>
+          {offlineNotice ? (
+            <Text style={styles.subtitle}>{offlineNotice}</Text>
+          ) : null}
+          {offlineSync.lastResult?.status === 'PAUSED_AUTH' ? (
+            <Text style={styles.error}>
+              Sync paused: session expired. Please sign in again.
+            </Text>
+          ) : null}
+          {offlineSync.outboxItems.map((op) => (
+            <View key={op.opId} style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemTitle}>
+                  {op.opType} · {op.status}
+                </Text>
+                {op.lastError ? (
+                  <Text style={styles.error}>{op.lastError}</Text>
+                ) : null}
+              </View>
+              {op.status === 'FAILED' || op.status === 'CONFLICT' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void offlineSync.dismissItem(op.opId)}
+                  style={styles.dangerBtn}
+                >
+                  <Text style={styles.btnText}>Dismiss</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          {offlineSync.isOnline && offlineSync.outboxItems.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void offlineSync.syncNow()}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.btnText}>
+                {offlineSync.syncing ? 'Syncing...' : 'Sync Now'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
 
       <View style={styles.card}>

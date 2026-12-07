@@ -55,7 +55,11 @@ function getApiBaseUrl(): string {
 
 async function callAuthedPlacementApi<T>(
   path: string,
-  options: { method: 'GET' | 'POST' | 'PATCH'; body?: unknown },
+  options: {
+    method: 'GET' | 'POST' | 'PATCH';
+    body?: unknown;
+    idempotencyKey?: string;
+  },
 ): Promise<T> {
   const tokens = await loadMobileSessionTokens();
   if (!tokens?.accessToken) {
@@ -68,6 +72,9 @@ async function callAuthedPlacementApi<T>(
   };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
+  }
+  if (options.idempotencyKey) {
+    headers['Idempotency-Key'] = options.idempotencyKey;
   }
 
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -103,10 +110,18 @@ export function updateMobileDriveStatus(
   );
 }
 
-export function applyToMobileDrive(driveId: string, coverNote?: string) {
+export function applyToMobileDrive(
+  driveId: string,
+  coverNote?: string,
+  idempotencyKey?: string,
+) {
   return callAuthedPlacementApi<{ application: MobileApplicationItem }>(
     `/v1/drives/${encodeURIComponent(driveId)}/applications`,
-    { method: 'POST', body: coverNote ? { coverNote } : {} },
+    {
+      method: 'POST',
+      body: coverNote ? { coverNote } : {},
+      idempotencyKey,
+    },
   );
 }
 
@@ -117,10 +132,13 @@ export function fetchMobileMyApplications() {
   );
 }
 
-export function withdrawMobileApplication(applicationId: string) {
+export function withdrawMobileApplication(
+  applicationId: string,
+  idempotencyKey?: string,
+) {
   return callAuthedPlacementApi<{ application: MobileApplicationItem }>(
     `/v1/applications/${encodeURIComponent(applicationId)}/withdraw`,
-    { method: 'PATCH', body: {} },
+    { method: 'PATCH', body: {}, idempotencyKey },
   );
 }
 

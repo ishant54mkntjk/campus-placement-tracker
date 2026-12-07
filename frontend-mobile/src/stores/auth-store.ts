@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { saveCachedUser } from '@/offline/sqlite-store';
 import {
   fetchMobileMe,
   logoutMobile,
@@ -35,6 +36,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         return;
       }
       const { user } = await fetchMobileMe(tokens.accessToken);
+      await saveCachedUser(user).catch(() => {});
       set({ user, status: 'authenticated' });
     } catch {
       await clearMobileSessionTokens();
@@ -44,6 +46,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   signInWithTokens: async (tokens, user) => {
     await saveMobileSessionTokens(tokens);
+    await saveCachedUser(user).catch(() => {});
     set({ user, status: 'authenticated' });
   },
 

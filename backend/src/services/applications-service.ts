@@ -326,12 +326,37 @@ export class ApplicationsService {
     applicationId: string,
     rawBody: unknown,
     requestId: string,
+    idempotencyKey?: string,
   ) {
     requireRole(actor, ['STUDENT']);
     const input = parseApplicationInput(
       withdrawApplicationSchema,
       rawBody ?? {},
     );
+
+    const cleanIdemKey = idempotencyKey?.trim();
+    const requestHash = crypto
+      .createHash('sha256')
+      .update(JSON.stringify({ applicationId, ...input }))
+      .digest('hex');
+
+    if (cleanIdemKey) {
+      const idem = await beginIdempotentOperation(
+        this.deps.docClient,
+        this.deps.tableName,
+        {
+          scope: 'WITHDRAW_APPLICATION',
+          actorId: actor.userId,
+          idempotencyKey: cleanIdemKey,
+          requestHash,
+        },
+      );
+      if (idem.status === 'REPLAY' && idem.responseBody) {
+        return JSON.parse(idem.responseBody) as {
+          application: PublicApplicationSummary;
+        };
+      }
+    }
 
     const existing = await getApplicationById(
       this.deps.docClient,
@@ -363,7 +388,22 @@ export class ApplicationsService {
       },
     );
 
-    return { application: toApplicationSummary(updated) };
+    const payload = { application: toApplicationSummary(updated) };
+    if (cleanIdemKey) {
+      await completeIdempotentOperation(
+        this.deps.docClient,
+        this.deps.tableName,
+        {
+          scope: 'WITHDRAW_APPLICATION',
+          actorId: actor.userId,
+          idempotencyKey: cleanIdemKey,
+          responseStatus: 200,
+          responseBody: JSON.stringify(payload),
+        },
+      );
+    }
+
+    return payload;
   }
 
   public async authorizeDriveReviewer(actor: AuthActor, driveId: string) {

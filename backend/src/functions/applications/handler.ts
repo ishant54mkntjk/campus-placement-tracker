@@ -158,6 +158,7 @@ export async function handler(
         withdrawMatch[1],
         parseJsonBody(event),
         requestId,
+        getHeader(event, 'idempotency-key'),
       );
       return successResponse(200, res);
     }
