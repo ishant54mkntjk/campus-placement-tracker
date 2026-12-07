@@ -27,6 +27,7 @@ export function LoginOtpForm({ initialEmail = '' }: { initialEmail?: string }) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendingLoginOtp, setResendingLoginOtp] = useState(false);
 
   const sendForm = useForm<SendLoginOtpFormValues>({
     resolver: zodResolver(sendLoginOtpFormSchema),
@@ -94,6 +95,26 @@ export function LoginOtpForm({ initialEmail = '' }: { initialEmail?: string }) {
           ? error.message
           : 'Invalid or expired OTP code.',
       );
+    }
+  };
+
+  const handleResendLoginOtp = async () => {
+    if (!email) return;
+    setResendingLoginOtp(true);
+    setServerError(null);
+    setStatusMsg(null);
+    try {
+      const res = await sendLoginOtp({ email });
+      setChallengeSession(res.session);
+      setStatusMsg('A fresh login OTP has been sent to your email.');
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to resend login OTP.',
+      );
+    } finally {
+      setResendingLoginOtp(false);
     }
   };
 
@@ -241,6 +262,15 @@ export function LoginOtpForm({ initialEmail = '' }: { initialEmail?: string }) {
             {verifyForm.formState.isSubmitting
               ? 'Verifying...'
               : 'Verify & Sign In'}
+          </button>
+
+          <button
+            type="button"
+            disabled={resendingLoginOtp}
+            onClick={() => void handleResendLoginOtp()}
+            className="w-full rounded-lg border border-indigo-200 px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+          >
+            {resendingLoginOtp ? 'Resending OTP...' : 'Resend Login OTP'}
           </button>
 
           <button

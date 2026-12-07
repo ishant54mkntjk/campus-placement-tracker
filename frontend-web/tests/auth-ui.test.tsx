@@ -91,6 +91,9 @@ describe('Web Auth UI components', () => {
       expect(
         screen.getByLabelText('One-Time Password (OTP)'),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Resend Login OTP' }),
+      ).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByLabelText('One-Time Password (OTP)'), {
