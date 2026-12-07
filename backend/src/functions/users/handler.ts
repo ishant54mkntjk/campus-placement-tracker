@@ -5,6 +5,7 @@ import type {
   Context,
 } from 'aws-lambda';
 import { createCognitoClient } from '../../integrations/cognito/client.js';
+import { createSesClient } from '../../integrations/ses/client.js';
 import {
   authenticateRequest,
   createCognitoJwtVerifier,
@@ -97,6 +98,8 @@ export async function handler(
         tableName: env.DYNAMODB_TABLE_NAME,
         userPoolId: env.COGNITO_USER_POOL_ID,
         cursorSecret: env.CURSOR_HMAC_SECRET,
+        sesClient: createSesClient(env.AWS_REGION),
+        sesFromEmail: env.SES_FROM_EMAIL,
       });
 
     const method = event.requestContext.http.method.toUpperCase();

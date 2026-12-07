@@ -517,12 +517,27 @@
             },
             "CURSOR_HMAC_SECRET": {
               "Ref": "CursorHmacSecret"
+            },
+            "SES_FROM_EMAIL": {
+              "Ref": "SesFromEmailHeader"
             }
           }
         },
         "Policies": [
           {
             "Ref": "DynamoDbDataAccessPolicy"
+          },
+          {
+            "Statement": [
+              {
+                "Sid": "TpoSesEmailNotify",
+                "Effect": "Allow",
+                "Action": ["ses:SendEmail"],
+                "Resource": {
+                  "Ref": "SesVerifiedIdentityArn"
+                }
+              }
+            ]
           },
           {
             "Statement": [

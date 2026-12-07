@@ -4,6 +4,7 @@ import {
   AdminUserGlobalSignOutCommand,
   type CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
+import type { SESClient } from '@aws-sdk/client-ses';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { ZodType } from 'zod';
 import {
@@ -24,6 +25,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../shared/errors/app-error.js';
+import { sendIdempotentTransactionalEmail } from './email-notifications.js';
 import { dispatchEventNotification } from './notifications-service.js';
 import {
   listUsersQuerySchema,
@@ -37,6 +39,8 @@ export interface UsersServiceDeps {
   tableName: string;
   userPoolId: string;
   cursorSecret: string;
+  sesClient?: SESClient;
+  sesFromEmail?: string;
 }
 
 export interface PublicUserSummary {
@@ -239,6 +243,20 @@ export class UsersService {
       message: `Your account status has been updated to ${updated.accountStatus}.`,
       entityKind: 'USER',
       entityId: updated.userId,
+    });
+
+    await sendIdempotentTransactionalEmail({
+      docClient: this.deps.docClient,
+      sesClient: this.deps.sesClient,
+      tableName: this.deps.tableName,
+      fromEmail: this.deps.sesFromEmail,
+      recipientUserId: updated.userId,
+      recipientEmail: updated.email,
+      recipientName: updated.fullName,
+      idempotencyKey: `acct-status-${updated.userId}-v${updated.version}`,
+      eventType: 'ACCOUNT_STATUS_UPDATED',
+      title: `Account ${updated.accountStatus}`,
+      message: `Your Campus Placement Tracker account status is now ${updated.accountStatus}.`,
     });
 
     return { user: toUserSummary(updated) };
