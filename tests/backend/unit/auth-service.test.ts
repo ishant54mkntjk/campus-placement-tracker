@@ -5,6 +5,7 @@ import {
   ExpiredCodeException,
   GlobalSignOutCommand,
   InitiateAuthCommand,
+  InvalidParameterException,
   NotAuthorizedException,
   ResendConfirmationCodeCommand,
   RespondToAuthChallengeCommand,
@@ -445,5 +446,37 @@ describe('AuthService Phase 3 flows (mocked Cognito + DynamoDB)', () => {
       'req-sync-confirmed',
     );
     expect(synced.emailVerified).toBe(true);
+  });
+
+  it('maps Cognito/SES sandbox unverified-recipient InvalidParameterException cleanly to ValidationError', async () => {
+    ddbMock.on(UpdateCommand).resolves({ Attributes: { requestCount: 1 } });
+    ddbMock
+      .on(GetCommand, { Key: { PK: 'EMAIL#sandbox@campus.edu', SK: 'LOCK' } })
+      .resolves({ Item: undefined });
+    cognitoMock.on(SignUpCommand).rejects(
+      new InvalidParameterException({
+        $metadata: {},
+        message: 'Email address is not verified.',
+      }),
+    );
+
+    const service = new AuthService({
+      cognitoClient: cognitoMock as unknown as CognitoIdentityProviderClient,
+      docClient: ddbMock as unknown as DynamoDBDocumentClient,
+      tableName: TABLE_NAME,
+      clientId: CLIENT_ID,
+      tokenVerifier: makeVerifier(),
+    });
+
+    await expect(
+      service.register(
+        {
+          email: 'sandbox@campus.edu',
+          fullName: 'Sandbox User',
+          role: 'STUDENT',
+        },
+        'req-ses-sandbox',
+      ),
+    ).rejects.toThrow(/Email delivery failed.*Amazon SES/i);
   });
 });

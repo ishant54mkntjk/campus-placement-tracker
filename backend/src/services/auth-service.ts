@@ -5,6 +5,7 @@ import {
   ExpiredCodeException,
   GlobalSignOutCommand,
   InitiateAuthCommand,
+  InvalidParameterException,
   LimitExceededException,
   NotAuthorizedException,
   ResendConfirmationCodeCommand,
@@ -136,6 +137,18 @@ function mapCognitoAuthError(error: unknown): unknown {
     error instanceof LimitExceededException
   ) {
     return new RateLimitError('Too many authentication attempts. Try later.');
+  }
+  if (
+    error instanceof InvalidParameterException ||
+    (error instanceof Error && error.name === 'MessageRejected')
+  ) {
+    const msg = error.message ?? '';
+    if (/not verified|message ?rejected|email|ses/i.test(msg)) {
+      return new ValidationError(
+        'Email delivery failed: verify the sender and recipient email address in Amazon SES (or exit SES Sandbox mode).',
+      );
+    }
+    return new ValidationError('Invalid authentication request parameters.');
   }
   return error;
 }
