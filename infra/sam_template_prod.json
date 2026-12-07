@@ -1044,6 +1044,45 @@
         "DeploymentId": { "Ref": "WebSocketDeployment" },
         "StageName": { "Ref": "AppEnv" }
       }
+    },
+    "AuditFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/audit",
+        "Handler": "index.handler",
+        "Description": "Read-only TPO_ADMIN institution-scoped audit log Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "AuditList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/audit",
+              "Method": "GET"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {

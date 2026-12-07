@@ -25,6 +25,7 @@
 | 15 | `6be2386` | 2026-12-07 | Phase 6 (Unit 1) | `Add notification domain models, validators, and DynamoDB repositories` | Verified & pushed |
 | 16 | `d8bbcd3` | 2026-12-07 | Phase 6 (Unit 2) | `Add notification APIs and placement event notification triggers` | Verified & pushed |
 | 17 | `0fb847e` | 2026-12-07 | Phase 6 (Unit 3) | `Add SES transactional email integration, templates, and idempotent delivery` | Verified & pushed |
+| 18 | `a7377e4` | 2026-12-07 | Phase 6 (Unit 4) | `Add API Gateway WebSocket infrastructure and real-time notification delivery` | Verified & pushed |
 
 ## Pending / Current Milestone
 
