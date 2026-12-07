@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MobileUploadsCard } from '@/components/MobileUploadsCard';
 import { NotificationsPanel } from '@/components/NotificationsPanel';
 import { ProfileSection } from '@/components/ProfileSection';
 import { MobileApiError } from '@/services/auth-api';
@@ -62,6 +63,7 @@ export default function RecruiterHomeScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <ProfileSection />
       <NotificationsPanel />
+      <MobileUploadsCard category="offers" title="Offer Letters (Private S3)" />
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
       <View style={styles.card}>
         <Text style={styles.title}>Assigned Drives & Applicants</Text>
