@@ -242,6 +242,7 @@ export async function bootstrapTpoAdmin(deps: {
   } catch (txError) {
     const txMessage =
       txError instanceof Error ? txError.message : String(txError);
+    let cleanupMessage: string | null = null;
     try {
       await cognito.send(
         new AdminDeleteUserCommand({
@@ -250,15 +251,19 @@ export async function bootstrapTpoAdmin(deps: {
         }),
       );
     } catch (cleanupError) {
-      const cleanupMessage =
+      cleanupMessage =
         cleanupError instanceof Error
           ? cleanupError.message
           : String(cleanupError);
+    }
+
+    if (cleanupMessage !== null) {
       throw new Error(
         `DynamoDB TPO_ADMIN transaction failed (${txMessage}) AND compensating Cognito AdminDeleteUser failed (${cleanupMessage}). Manual cleanup required for ${config.email} (sub=${sub}).`,
         { cause: txError },
       );
     }
+
     throw new Error(
       `DynamoDB TPO_ADMIN transaction failed (${txMessage}). Rolled back newly created Cognito user ${config.email}.`,
       { cause: txError },

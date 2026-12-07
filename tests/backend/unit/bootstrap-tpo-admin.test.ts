@@ -192,20 +192,28 @@ describe('bootstrap-tpo-admin script', () => {
         User: { Attributes: [{ Name: 'sub', Value: 'sub_new' }] },
       })
       .mockRejectedValueOnce(new Error('Cognito cleanup network timeout'));
+    const txErr = new Error('Original DynamoDB write error');
     const dynamoSend = vi
       .fn()
       .mockResolvedValueOnce({ Item: undefined })
-      .mockRejectedValueOnce(new Error('Original DynamoDB write error'));
+      .mockRejectedValueOnce(txErr);
 
-    await expect(
-      bootstrapTpoAdmin({
+    let caughtError: unknown;
+    try {
+      await bootstrapTpoAdmin({
         config,
         cognito: { send: cognitoSend },
         docClient: { send: dynamoSend } as unknown as DynamoDBDocumentClient,
-      }),
-    ).rejects.toThrow(
+      });
+    } catch (err) {
+      caughtError = err;
+    }
+
+    expect(caughtError).toBeInstanceOf(Error);
+    expect((caughtError as Error).message).toMatch(
       /Original DynamoDB write error.*Cognito cleanup network timeout/,
     );
+    expect((caughtError as Error).cause).toBe(txErr);
   });
 
   it('rejects existing account role mismatch and cross-institution provisioning', async () => {
