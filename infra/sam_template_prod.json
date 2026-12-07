@@ -1083,6 +1083,83 @@
           }
         }
       }
+    },
+    "UploadsFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/uploads",
+        "Handler": "index.handler",
+        "Description": "Private S3 pre-signed upload intent, completion verification, and download URL Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "S3_BUCKET_NAME": {
+              "Ref": "PlacementDocumentsBucket"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          },
+          {
+            "Ref": "PrivateS3DocumentsPolicy"
+          }
+        ],
+        "Events": {
+          "UploadsIntent": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/uploads/intent",
+              "Method": "POST"
+            }
+          },
+          "UploadsListMe": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/uploads/me",
+              "Method": "GET"
+            }
+          },
+          "UploadsComplete": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/uploads/{uploadId}/complete",
+              "Method": "POST"
+            }
+          },
+          "UploadsDownload": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/uploads/{uploadId}/download",
+              "Method": "GET"
+            }
+          },
+          "UploadsDelete": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/uploads/{uploadId}",
+              "Method": "DELETE"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {

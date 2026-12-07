@@ -1,10 +1,15 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { ValidationError } from '../../shared/errors/app-error.js';
+import {
+  NotFoundError,
+  ValidationError,
+} from '../../shared/errors/app-error.js';
 
 export const MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_PRESIGNED_TTL_SECONDS = 300;
@@ -126,4 +131,61 @@ export async function createPresignedDownloadUrl(
   return getSignedUrl(s3Client, command, {
     expiresIn: input.expiresInSeconds ?? DEFAULT_PRESIGNED_TTL_SECONDS,
   });
+}
+
+export async function verifyUploadedObject(
+  s3Client: S3Client,
+  input: {
+    bucketName: string;
+    objectKey: string;
+    expectedContentType: AllowedUploadContentType;
+  },
+): Promise<{ contentLength: number; contentType?: string; eTag?: string }> {
+  try {
+    const head = await s3Client.send(
+      new HeadObjectCommand({
+        Bucket: input.bucketName,
+        Key: input.objectKey,
+      }),
+    );
+
+    const contentLength = head.ContentLength ?? 0;
+    if (contentLength <= 0 || contentLength > MAX_UPLOAD_SIZE_BYTES) {
+      throw new ValidationError(
+        `Uploaded object size (${contentLength} bytes) exceeds 5 MB limit or is empty`,
+      );
+    }
+
+    if (head.ContentType && head.ContentType !== input.expectedContentType) {
+      throw new ValidationError(
+        `Uploaded object MIME type (${head.ContentType}) does not match expected ${input.expectedContentType}`,
+      );
+    }
+
+    return {
+      contentLength,
+      contentType: head.ContentType,
+      eTag: head.ETag,
+    };
+  } catch (err) {
+    if (err instanceof ValidationError) throw err;
+    const errName = err instanceof Error ? err.name : '';
+    if (errName === 'NotFound' || errName === 'NoSuchKey') {
+      throw new NotFoundError('Uploaded object was not found in private S3');
+    }
+    throw err;
+  }
+}
+
+export async function deleteUploadedObject(
+  s3Client: S3Client,
+  bucketName: string,
+  objectKey: string,
+): Promise<void> {
+  await s3Client.send(
+    new DeleteObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+    }),
+  );
 }
