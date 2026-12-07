@@ -293,7 +293,7 @@ export async function listUsersByInstitution(
     }),
   );
 
-  const nextCursor = res.LastEvaluatedKey
+  const nextCursor = res?.LastEvaluatedKey
     ? encodeSignedCursor({
         index: 'GSI2',
         partitionKey: gsi2Pk,
@@ -303,7 +303,7 @@ export async function listUsersByInstitution(
     : undefined;
 
   return {
-    items: (res.Items as ExtendedUserProfileRecord[] | undefined) ?? [],
+    items: (res?.Items as ExtendedUserProfileRecord[] | undefined) ?? [],
     ...(nextCursor ? { nextCursor } : {}),
   };
 }

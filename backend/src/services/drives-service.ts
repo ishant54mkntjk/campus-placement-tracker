@@ -26,6 +26,7 @@ import {
   updateDriveWithAudit,
 } from '../repositories/drive-repository.js';
 import { getUserById } from '../repositories/user-repository.js';
+import { notifyActiveStudentsOfPublishedDrive } from './notifications-service.js';
 import {
   ConflictError,
   ForbiddenError,
@@ -493,6 +494,15 @@ export class DrivesService {
         nowIso: new Date().toISOString(),
       },
     );
+
+    if (input.status === 'OPEN') {
+      await notifyActiveStudentsOfPublishedDrive(
+        this.deps.docClient,
+        this.deps.tableName,
+        this.deps.cursorSecret,
+        updated,
+      );
+    }
 
     return { drive: toDriveSummary(updated) };
   }

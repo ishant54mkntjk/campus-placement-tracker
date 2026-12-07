@@ -24,6 +24,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../shared/errors/app-error.js';
+import { dispatchEventNotification } from './notifications-service.js';
 import {
   listUsersQuerySchema,
   updateMyProfileSchema,
@@ -229,6 +230,16 @@ export class UsersService {
         }),
       );
     }
+
+    await dispatchEventNotification(this.deps.docClient, this.deps.tableName, {
+      institutionId: updated.institutionId,
+      userIds: [updated.userId],
+      eventType: 'ACCOUNT_STATUS_UPDATED',
+      title: `Account ${updated.accountStatus}`,
+      message: `Your account status has been updated to ${updated.accountStatus}.`,
+      entityKind: 'USER',
+      entityId: updated.userId,
+    });
 
     return { user: toUserSummary(updated) };
   }

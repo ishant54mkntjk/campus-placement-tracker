@@ -860,6 +860,69 @@
           }
         }
       }
+    },
+    "NotificationsFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/notifications",
+        "Handler": "index.handler",
+        "Description": "User-scoped in-app notifications list, unread count, and mark-read Lambda.",
+        "Environment": {
+          "Variables": {
+            "DYNAMODB_TABLE_NAME": {
+              "Ref": "CampusPlacementTable"
+            },
+            "COGNITO_USER_POOL_ID": {
+              "Ref": "CampusPlacementUserPool"
+            },
+            "COGNITO_CLIENT_ID": {
+              "Ref": "CampusPlacementUserPoolClient"
+            },
+            "CURSOR_HMAC_SECRET": {
+              "Ref": "CursorHmacSecret"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Ref": "DynamoDbDataAccessPolicy"
+          }
+        ],
+        "Events": {
+          "NotificationsList": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/notifications",
+              "Method": "GET"
+            }
+          },
+          "NotificationsUnreadCount": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/notifications/unread-count",
+              "Method": "GET"
+            }
+          },
+          "NotificationsReadAll": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/notifications/read-all",
+              "Method": "PATCH"
+            }
+          },
+          "NotificationsMarkRead": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/notifications/{notificationId}/read",
+              "Method": "PATCH"
+            }
+          }
+        }
+      }
     }
   },
   "Outputs": {

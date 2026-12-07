@@ -22,6 +22,7 @@
 | 12 | `3cfb8ba` | 2026-12-07 | Phase 5 (Placement — Unit 6) | `Add recruiter applicant review, shortlisting, interview evaluation, and offer APIs` | Verified & pushed |
 | 13 | `9b00c49` | 2026-12-07 | Phase 5 (Placement — Unit 7) | `Add web and mobile placement workflows, Postman collection, tests, and Phase 5 docs` | Verified & pushed |
 | 14 | `2d27870` | 2026-12-07 | CI Fix | `Share canonical role contract without Expo tsconfig dependency in backend CI` | Verified & pushed |
+| 15 | `6be2386` | 2026-12-07 | Phase 6 (Unit 1) | `Add notification domain models, validators, and DynamoDB repositories` | Verified |
 
 ## Pending / Current Milestone
 
