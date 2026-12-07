@@ -20,5 +20,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     awsRegion: 'ap-south-1',
+    eas: {
+      projectId: '6862d8e0-bbd6-46d9-8b55-c575b3cd4ec5',
+    },
   },
 });
