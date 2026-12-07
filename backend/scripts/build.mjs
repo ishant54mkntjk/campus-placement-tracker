@@ -53,7 +53,6 @@ async function main() {
       },
       sourcemap: true,
       minify: true,
-      external: ['@aws-sdk/*'],
       logLevel: 'info',
     });
 
