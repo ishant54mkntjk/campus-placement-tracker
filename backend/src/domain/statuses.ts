@@ -44,6 +44,14 @@ export const OFFER_STATUSES = [
 ] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
 
+export const PAYMENT_STATUSES = [
+  'PENDING',
+  'SUCCEEDED',
+  'FAILED',
+  'REFUNDED',
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
 export const ACCOUNT_TRANSITIONS: Readonly<
   Record<AccountStatus, readonly AccountStatus[]>
 > = {
@@ -96,6 +104,15 @@ export const OFFER_TRANSITIONS: Readonly<
   ACCEPTED: [],
   DECLINED: [],
   REVOKED: [],
+};
+
+export const PAYMENT_TRANSITIONS: Readonly<
+  Record<PaymentStatus, readonly PaymentStatus[]>
+> = {
+  PENDING: ['SUCCEEDED', 'FAILED'],
+  SUCCEEDED: ['REFUNDED'],
+  FAILED: [],
+  REFUNDED: [],
 };
 
 /**

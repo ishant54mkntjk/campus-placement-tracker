@@ -29,6 +29,7 @@
 | 19 | `642a2e2` | 2026-12-07 | Phase 6 (Unit 5) | `Add immutable TPO audit logs API and admin activity interface` | Verified & pushed |
 | 20 | `8cbae99` | 2026-12-07 | Phase 6 (Unit 6) | `Add web and mobile notifications UI, WebSocket client, tests, and Phase 6 docs` | Verified & pushed |
 | 21 | `a3ec6f1` | 2026-12-07 | Phase 6 Formatting | `Format notification validator to match Prettier style` | Verified & pushed |
+| 22 | `5a13aed` | 2026-12-07 | Phase 7 (Unit 1) | `Add private S3 pre-signed upload and download APIs` | Verified & pushed |
 
 ## Pending / Current Milestone
 

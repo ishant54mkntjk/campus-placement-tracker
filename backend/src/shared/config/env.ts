@@ -44,6 +44,9 @@ export const backendEnvSchema = z.object({
   ALLOWED_CORS_ORIGINS: optionalNonEmptyString,
   CURSOR_HMAC_SECRET: optionalSecretString,
   WEBSOCKET_MANAGEMENT_ENDPOINT: optionalNonEmptyString,
+  RAZORPAY_KEY_ID: optionalNonEmptyString,
+  RAZORPAY_KEY_SECRET: optionalNonEmptyString,
+  RAZORPAY_WEBHOOK_SECRET: optionalNonEmptyString,
 });
 
 export type BackendEnv = z.infer<typeof backendEnvSchema>;
