@@ -256,7 +256,12 @@ export class AuthService {
         }),
       );
     } catch (error) {
-      throw mapCognitoAuthError(error);
+      const alreadyConfirmedInCognito =
+        error instanceof NotAuthorizedException &&
+        /current status is confirmed/i.test(error.message ?? '');
+      if (!alreadyConfirmedInCognito) {
+        throw mapCognitoAuthError(error);
+      }
     }
 
     const profile = (await findUserByEmailAuthoritative(

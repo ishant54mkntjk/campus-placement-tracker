@@ -387,4 +387,63 @@ describe('AuthService Phase 3 flows (mocked Cognito + DynamoDB)', () => {
       ),
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
+
+  it('blocks unverified existing user from login OTP, allows resendConfirmation, and syncs DynamoDB if Cognito is already CONFIRMED', async () => {
+    ddbMock.on(UpdateCommand).resolves({ Attributes: { requestCount: 1 } });
+    ddbMock
+      .on(GetCommand, {
+        Key: { PK: 'EMAIL#unverified@campus.edu', SK: 'LOCK' },
+      })
+      .resolves({ Item: { userId: 'sub_unver_1' } })
+      .on(GetCommand, { Key: { PK: 'USER#sub_unver_1', SK: 'PROFILE' } })
+      .resolves({
+        Item: {
+          userId: 'sub_unver_1',
+          institutionId: 'inst_default',
+          email: 'unverified@campus.edu',
+          fullName: 'Unverified Student',
+          role: 'STUDENT',
+          accountStatus: 'ACTIVE',
+          emailVerified: false,
+          version: 1,
+        },
+      });
+    ddbMock.on(TransactWriteCommand).resolves({});
+
+    const service = new AuthService({
+      cognitoClient: cognitoMock as unknown as CognitoIdentityProviderClient,
+      docClient: ddbMock as unknown as DynamoDBDocumentClient,
+      tableName: TABLE_NAME,
+      clientId: CLIENT_ID,
+      tokenVerifier: makeVerifier(),
+    });
+
+    // Unverified existing user cannot skip directly to login OTP
+    await expect(
+      service.sendLoginOtp(
+        { email: 'unverified@campus.edu' },
+        'req-unver-login',
+      ),
+    ).rejects.toThrow(/confirm your email verification code first/i);
+
+    // Resend confirmation succeeds for unverified existing user
+    cognitoMock.on(ResendConfirmationCodeCommand).resolves({});
+    const resent = await service.resendConfirmation({
+      email: 'unverified@campus.edu',
+    });
+    expect(resent.message).toContain('verification code');
+
+    // If Cognito already shows CONFIRMED while DynamoDB lagged with emailVerified: false, confirmSignup syncs cleanly
+    cognitoMock.on(ConfirmSignUpCommand).rejects(
+      new NotAuthorizedException({
+        $metadata: {},
+        message: 'User cannot be confirmed. Current status is CONFIRMED',
+      }),
+    );
+    const synced = await service.confirmSignup(
+      { email: 'unverified@campus.edu', otpCode: '123456' },
+      'req-sync-confirmed',
+    );
+    expect(synced.emailVerified).toBe(true);
+  });
 });

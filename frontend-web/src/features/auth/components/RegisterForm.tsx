@@ -5,13 +5,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { ApiClientError, registerAccount } from '../api';
+import { ApiClientError, registerAccount, resendSignupOtp } from '../api';
 import { registerFormSchema, type RegisterFormValues } from '../schemas';
 
 export function RegisterForm() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [existingEmail, setExistingEmail] = useState<string | null>(null);
+  const [resendingCode, setResendingCode] = useState(false);
 
   const {
     register,
@@ -34,6 +36,7 @@ export function RegisterForm() {
   const onSubmit = async (values: RegisterFormValues) => {
     setServerError(null);
     setSuccessMsg(null);
+    setExistingEmail(null);
     try {
       const payload = {
         email: values.email,
@@ -52,9 +55,30 @@ export function RegisterForm() {
     } catch (error) {
       if (error instanceof ApiClientError) {
         setServerError(error.message);
+        if (error.status === 409) {
+          setExistingEmail(values.email.trim());
+        }
       } else {
         setServerError('Unable to complete registration. Try again.');
       }
+    }
+  };
+
+  const handleResendExisting = async () => {
+    if (!existingEmail) return;
+    setResendingCode(true);
+    setServerError(null);
+    try {
+      await resendSignupOtp({ email: existingEmail });
+      router.push(`/verify-otp?email=${encodeURIComponent(existingEmail)}`);
+    } catch (error) {
+      setServerError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to resend verification code.',
+      );
+    } finally {
+      setResendingCode(false);
     }
   };
 
@@ -149,9 +173,29 @@ export function RegisterForm() {
       {serverError && (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
         >
-          {serverError}
+          <p>{serverError}</p>
+          {existingEmail && (
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={resendingCode}
+                onClick={() => void handleResendExisting()}
+                className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {resendingCode
+                  ? 'Sending code...'
+                  : 'Resend Verification Code & Verify'}
+              </button>
+              <Link
+                href={`/login?email=${encodeURIComponent(existingEmail)}`}
+                className="text-xs font-medium text-indigo-700 underline"
+              >
+                Already verified? Sign In
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

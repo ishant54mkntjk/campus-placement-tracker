@@ -124,7 +124,14 @@ export function VerifySignupForm({
           className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
         >
           {statusMessage}{' '}
-          <Link href="/login" className="font-semibold underline">
+          <Link
+            href={
+              getValues('email').trim()
+                ? `/login?email=${encodeURIComponent(getValues('email').trim())}`
+                : '/login'
+            }
+            className="font-semibold underline"
+          >
             Go to Sign In
           </Link>
         </div>

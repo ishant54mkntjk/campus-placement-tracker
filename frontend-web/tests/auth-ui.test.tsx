@@ -102,4 +102,56 @@ describe('Web Auth UI components', () => {
       expect(pushMock).toHaveBeenCalledWith('/student');
     });
   });
+
+  it('offers one-click Resend Verification Code & Verify Email recovery when an existing unverified user tries to sign in', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: async () => ({
+          code: 'FORBIDDEN',
+          message: 'Please confirm your email verification code first',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message:
+            'If an unconfirmed account exists, a new verification code has been sent.',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<LoginOtpForm />);
+
+    fireEvent.change(screen.getByLabelText('Email Address'), {
+      target: { value: 'unverified@campus.edu' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send Email OTP' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Please confirm your email verification code first'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {
+          name: 'Resend Verification Code & Verify Email',
+        }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Resend Verification Code & Verify Email',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith(
+        '/verify-otp?email=unverified%40campus.edu',
+      );
+    });
+  });
 });

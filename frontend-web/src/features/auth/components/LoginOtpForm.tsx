@@ -6,7 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { getWebDashboardRoute } from '@/lib/roles';
-import { ApiClientError, sendLoginOtp, verifyLoginOtp } from '../api';
+import {
+  ApiClientError,
+  resendSignupOtp,
+  sendLoginOtp,
+  verifyLoginOtp,
+} from '../api';
 import {
   sendLoginOtpFormSchema,
   verifyLoginOtpFormSchema,
@@ -14,16 +19,18 @@ import {
   type VerifyLoginOtpFormValues,
 } from '../schemas';
 
-export function LoginOtpForm() {
+export function LoginOtpForm({ initialEmail = '' }: { initialEmail?: string }) {
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [challengeSession, setChallengeSession] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
 
   const sendForm = useForm<SendLoginOtpFormValues>({
     resolver: zodResolver(sendLoginOtpFormSchema),
-    defaultValues: { email: '' },
+    defaultValues: { email: initialEmail },
   });
 
   const verifyForm = useForm<VerifyLoginOtpFormValues>({
@@ -34,17 +41,39 @@ export function LoginOtpForm() {
   const handleSendOtp = async (values: SendLoginOtpFormValues) => {
     setServerError(null);
     setStatusMsg(null);
+    setUnverifiedEmail(null);
     try {
       const res = await sendLoginOtp({ email: values.email });
       setEmail(values.email);
       setChallengeSession(res.session);
       setStatusMsg(res.message);
     } catch (error) {
+      if (error instanceof ApiClientError) {
+        setServerError(error.message);
+        if (/confirm your email verification code/i.test(error.message)) {
+          setUnverifiedEmail(values.email.trim());
+        }
+      } else {
+        setServerError('Unable to send login OTP.');
+      }
+    }
+  };
+
+  const handleRecoverUnverifiedEmail = async () => {
+    if (!unverifiedEmail) return;
+    setResendingVerification(true);
+    setServerError(null);
+    try {
+      await resendSignupOtp({ email: unverifiedEmail });
+      router.push(`/verify-otp?email=${encodeURIComponent(unverifiedEmail)}`);
+    } catch (error) {
       setServerError(
         error instanceof ApiClientError
           ? error.message
-          : 'Unable to send login OTP.',
+          : 'Unable to resend verification code.',
       );
+    } finally {
+      setResendingVerification(false);
     }
   };
 
@@ -100,9 +129,29 @@ export function LoginOtpForm() {
           {serverError && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
-              {serverError}
+              <p>{serverError}</p>
+              {unverifiedEmail && (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={resendingVerification}
+                    onClick={() => void handleRecoverUnverifiedEmail()}
+                    className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {resendingVerification
+                      ? 'Sending verification code...'
+                      : 'Resend Verification Code & Verify Email'}
+                  </button>
+                  <Link
+                    href={`/verify-otp?email=${encodeURIComponent(unverifiedEmail)}`}
+                    className="text-xs font-medium text-indigo-700 underline"
+                  >
+                    Already have a code? Verify email
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 
@@ -149,9 +198,29 @@ export function LoginOtpForm() {
           {serverError && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
-              {serverError}
+              <p>{serverError}</p>
+              {unverifiedEmail && (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={resendingVerification}
+                    onClick={() => void handleRecoverUnverifiedEmail()}
+                    className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {resendingVerification
+                      ? 'Sending verification code...'
+                      : 'Resend Verification Code & Verify Email'}
+                  </button>
+                  <Link
+                    href={`/verify-otp?email=${encodeURIComponent(unverifiedEmail)}`}
+                    className="text-xs font-medium text-indigo-700 underline"
+                  >
+                    Already have a code? Verify email
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 
