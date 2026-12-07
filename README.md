@@ -20,3 +20,21 @@ Open this repository root. Before asking for code, tell Antigravity to read `.ag
 
 ## Important
 This starter is documentation and directory scaffolding only. It does not claim application code, AWS resources, tests, coverage, APK or deployment are complete. Do not deploy billable resources without explicit approval.
+
+## Private S3 Uploads & Razorpay Test-Mode Payments (Phase 7)
+
+### Private S3 Document Uploads
+- All student resumes, recruiter offer letters, and verification documents are stored in a private S3 bucket (`PublicAccessBlockConfiguration` enabled for all 4 public access blocks).
+- Allowed formats: `PDF`, `JPG/JPEG`, and `PNG` up to `5 MB`.
+- Object keys are always generated server-side (`institutions/<institutionId>/users/<userId>/<category>/upl_<uuid>.<ext>`); client-supplied S3 keys are rejected.
+- Upload flow: `POST /v1/uploads/intent` -> direct `PUT` to 300s pre-signed URL -> `POST /v1/uploads/{uploadId}/complete` (`HeadObject` verification). Incomplete `PENDING` records carry a DynamoDB TTL for automatic cleanup.
+
+### Razorpay Test-Mode Setup (Recruiter Drive Fees Only)
+- Student applications remain **100% free** (`STUDENT` requests to `/v1/payments*` return `403`).
+- Only Razorpay **Test Mode** keys (`rzp_test_*`) are permitted; live keys (`rzp_live_*`) are rejected at runtime.
+- Configure `RAZORPAY_KEY_ID` (`rzp_test_...`), `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in AWS Secrets Manager / SSM Parameter Store (never in source code or browser env vars).
+- Test-mode verification checklist:
+  1. Recruiter creates a drive participation order via `POST /v1/payments/orders`.
+  2. Complete payment in Razorpay Test Mode (e.g., Razorpay test UPI `success@razorpay` or Razorpay test card).
+  3. Verify signature via `POST /v1/payments/verify` or replay `payment.captured` webhook with valid `x-razorpay-signature`.
+  4. Duplicate webhooks and invalid transitions are rejected/handled idempotently; `TPO_ADMIN` can issue refunds via `POST /v1/payments/{paymentId}/refund`.

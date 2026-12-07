@@ -63,3 +63,18 @@ Use `/v1` routes, JSON, UTC ISO timestamps, Zod validation, consistent errors (`
 | `WSS $default` | `wss://.../{env}` | Connection Owner | Handles `{ "action": "ping" }` heartbeat; real-time `NOTIFICATION_CREATED` hints delivered via API Gateway Management API (auto-cleaning `410 GoneException`) |
 
 > **SES Sandbox Note:** Transactional emails use `SES_FROM_EMAIL` (`SesVerifiedIdentityArn` in `ap-south-1`). While an AWS account is in the Amazon SES Sandbox, both sender and recipient addresses must be verified in SES (`ap-south-1`). SES failures are logged safely and never lose persistent in-app notifications.
+
+## Phase 7 Private S3 Uploads & Razorpay Test-Mode Payments (`/v1/uploads`, `/v1/payments`)
+
+| Method | Route | Allowed Roles | Purpose |
+|---|---|---|---|
+| `POST` | `/v1/uploads/intent` | `STUDENT`, `RECRUITER`, `TPO_ADMIN` | Validate extension/MIME (`PDF`, `JPG/JPEG`, `PNG`), size (`<= 5 MB`), ownership/role category, and return a 300s pre-signed PUT URL + server-generated key (`PENDING` with TTL) |
+| `POST` | `/v1/uploads/{uploadId}/complete` | Owner User | Verify actual S3 object via `HeadObjectCommand` (size `<= 5 MB`, matching MIME) and promote metadata to `COMPLETED` (clears TTL) |
+| `GET` | `/v1/uploads/me` | Authenticated User | Paginated list of current user's uploads (`GSI1`) with signed cursor |
+| `GET` | `/v1/uploads/{uploadId}/download` | Owner or same-institution `TPO_ADMIN` | Verify ownership/institution + `COMPLETED` status and return short-lived 300s pre-signed GET URL |
+| `DELETE` | `/v1/uploads/{uploadId}` | Owner User | Delete S3 object (if present) and remove upload record from DynamoDB |
+| `POST` | `/v1/payments/orders` | Assigned `RECRUITER` (`STUDENT` blocked `403`) | Create Razorpay Test-Mode (`rzp_test_*`) INR order for drive participation (`PENDING`) with `ORDER_LOCK` preventing duplicate open orders |
+| `POST` | `/v1/payments/verify` | Owner `RECRUITER` | Verify Razorpay HMAC-SHA256 signature (`order_id|payment_id`) using `RAZORPAY_KEY_SECRET` and transition to `SUCCESSFUL` |
+| `GET` | `/v1/payments` | `TPO_ADMIN` (institution `GSI2`), `RECRUITER` (own `GSI1`) | List drive participation payments (`STUDENT` blocked `403`) |
+| `POST` | `/v1/payments/{paymentId}/refund` | `TPO_ADMIN` (same inst) | Trigger Razorpay Test-Mode refund on `SUCCESSFUL` payment and record `REFUNDED` state + `AUDIT` + notification |
+| `POST` | `/v1/payments/webhook` | Public (HMAC-SHA256 `x-razorpay-signature`) | Verify Razorpay webhook signature (`RAZORPAY_WEBHOOK_SECRET`) and process `payment.captured`, `payment.failed`, and `refund.processed` idempotently |

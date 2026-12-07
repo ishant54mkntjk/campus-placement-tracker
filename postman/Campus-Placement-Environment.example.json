@@ -18,6 +18,12 @@
       "value": "",
       "type": "secret",
       "enabled": true
+    },
+    {
+      "key": "RAZORPAY_KEY_ID",
+      "value": "rzp_test_placeholder",
+      "type": "default",
+      "enabled": true
     }
   ]
 }

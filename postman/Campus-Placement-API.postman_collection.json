@@ -670,6 +670,192 @@
       "name": "Realtime",
       "description": "Connect via WebSocket to {{wsUrl}}?token={{accessToken}}. Send {\"action\":\"ping\"} for heartbeat. Server pushes NOTIFICATION_CREATED frames; clients refetch canonical state via GET /v1/notifications.",
       "item": []
+    },
+    {
+      "name": "Uploads",
+      "item": [
+        {
+          "name": "Create Pre-signed Upload Intent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"resumes\",\n  \"fileName\": \"resume.pdf\",\n  \"contentType\": \"application/pdf\",\n  \"sizeBytes\": 245760\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/uploads/intent",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "uploads", "intent"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Complete Upload (Verify S3 Object)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/uploads/{{uploadId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "uploads", "{{uploadId}}", "complete"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List My Uploads",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/uploads/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "uploads", "me"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Pre-signed Download URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/uploads/{{uploadId}}/download",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "uploads", "{{uploadId}}", "download"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Upload",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/uploads/{{uploadId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "uploads", "{{uploadId}}"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Payments and Refunds",
+      "description": "Razorpay TEST MODE only (`rzp_test_*`). Student applications remain completely free; only recruiter/company drive participation fees are supported.",
+      "item": [
+        {
+          "name": "Create Recruiter Payment Order (RECRUITER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driveId\": \"{{driveId}}\",\n  \"amountInr\": 5000\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/orders",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments", "orders"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Razorpay Payment Signature (RECRUITER)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"razorpayOrderId\": \"{{razorpayOrderId}}\",\n  \"razorpayPaymentId\": \"pay_test_123\",\n  \"razorpaySignature\": \"<hmac-sha256-signature>\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments", "verify"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Payments (TPO_ADMIN / RECRUITER)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Refund Payment (TPO_ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Drive cancelled by TPO\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/{{paymentId}}/refund",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments", "{{paymentId}}", "refund"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Razorpay Test Webhook (Public Signature-Verified)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-razorpay-signature", "value": "<hmac-sha256-webhook-signature>" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"payment.captured\",\n  \"payload\": {\n    \"payment\": {\n      \"entity\": {\n        \"id\": \"pay_test_123\",\n        \"order_id\": \"{{razorpayOrderId}}\",\n        \"status\": \"captured\"\n      }\n    }\n  }\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/payments/webhook",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "payments", "webhook"]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

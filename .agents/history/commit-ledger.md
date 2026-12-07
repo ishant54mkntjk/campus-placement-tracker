@@ -32,6 +32,7 @@
 | 22 | `5a13aed` | 2026-12-07 | Phase 7 (Unit 1) | `Add private S3 pre-signed upload and download APIs` | Verified & pushed |
 | 23 | `3208e21` | 2026-12-07 | Phase 7 (Unit 2) | `Add Razorpay test-mode integration, payment validators, and DynamoDB repository` | Verified & pushed |
 | 24 | `20d05c1` | 2026-12-07 | Phase 7 (Unit 3) | `Add recruiter payment order, verification, webhook, and TPO refund APIs` | Verified & pushed |
+| 25 | `1b46e79` | 2026-12-07 | Phase 7 (Unit 4) | `Integrate private S3 uploads and Razorpay payments into web and mobile` | Verified & pushed |
 
 ## Pending / Current Milestone
 
