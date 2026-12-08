@@ -2,7 +2,11 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mobileRegisterSchema } from '@/features/auth/schemas';
-import { MobileApiError, registerMobile } from '@/services/auth-api';
+import {
+  MobileApiError,
+  registerMobile,
+  resendConfirmationMobile,
+} from '@/services/auth-api';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -10,10 +14,12 @@ export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<'STUDENT' | 'RECRUITER'>('STUDENT');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [existingEmail, setExistingEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
     setErrorMsg(null);
+    setExistingEmail(null);
     const parsed = mobileRegisterSchema.safeParse({ email, fullName, role });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid input');
@@ -28,8 +34,34 @@ export default function RegisterScreen() {
         params: { email: res.email },
       } as never);
     } catch (err) {
+      if (err instanceof MobileApiError) {
+        setErrorMsg(err.message);
+        if (err.status === 409) {
+          setExistingEmail(parsed.data.email);
+        }
+      } else {
+        setErrorMsg('Registration failed');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendExisting = async () => {
+    if (!existingEmail) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await resendConfirmationMobile({ email: existingEmail });
+      router.push({
+        pathname: '/(auth)/verify-otp',
+        params: { email: existingEmail },
+      } as never);
+    } catch (err) {
       setErrorMsg(
-        err instanceof MobileApiError ? err.message : 'Registration failed',
+        err instanceof MobileApiError
+          ? err.message
+          : 'Unable to resend verification code',
       );
     } finally {
       setLoading(false);
@@ -77,6 +109,18 @@ export default function RegisterScreen() {
       </View>
 
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
+      {existingEmail ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={loading}
+          onPress={handleResendExisting}
+          style={styles.button}
+        >
+          <Text style={styles.buttonText}>
+            Resend Verification Code & Verify
+          </Text>
+        </Pressable>
+      ) : null}
 
       <Pressable
         accessibilityRole="button"

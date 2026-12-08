@@ -115,4 +115,50 @@ describe('Mobile SecureStore session and Auth screens', () => {
     expect(ui.getByText('Recruiter')).toBeTruthy();
     expect(ui.queryByText('TPO_ADMIN')).toBeNull();
   });
+
+  it('offers Resend Verification Code & Verify Email recovery on LoginScreen for unverified users', async () => {
+    const fetchMock = jest
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: async () => ({
+          code: 'FORBIDDEN',
+          message: 'Please confirm your email verification code first',
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          message:
+            'If an unconfirmed account exists, a new verification code has been sent.',
+        }),
+      } as Response);
+    global.fetch = fetchMock;
+
+    const ui = await render(<LoginScreen />);
+    await fireEvent.changeText(
+      ui.getByLabelText('Email Address'),
+      'unverified@campus.edu',
+    );
+    await fireEvent.press(ui.getByText('Send Email OTP'));
+
+    await waitFor(() => {
+      expect(
+        ui.getByText('Resend Verification Code & Verify Email'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      ui.getByText('Resend Verification Code & Verify Email'),
+    );
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/(auth)/verify-otp',
+        params: { email: 'unverified@campus.edu' },
+      });
+    });
+  });
 });

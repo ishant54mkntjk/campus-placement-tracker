@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mobileEmailSchema, mobileOtpSchema } from '@/features/auth/schemas';
 import {
   MobileApiError,
+  resendConfirmationMobile,
   sendLoginOtpMobile,
   verifyLoginOtpMobile,
 } from '@/services/auth-api';
@@ -18,10 +19,12 @@ export default function LoginScreen() {
   const [otpCode, setOtpCode] = useState('');
   const [session, setSession] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSendOtp = async () => {
     setErrorMsg(null);
+    setUnverifiedEmail(null);
     const parsed = mobileEmailSchema.safeParse({ email });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? 'Invalid email');
@@ -34,8 +37,34 @@ export default function LoginScreen() {
       setEmail(parsed.data.email);
       setSession(res.session);
     } catch (err) {
+      if (err instanceof MobileApiError) {
+        setErrorMsg(err.message);
+        if (/confirm your email verification code/i.test(err.message)) {
+          setUnverifiedEmail(parsed.data.email);
+        }
+      } else {
+        setErrorMsg('Unable to send OTP');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRecoverUnverified = async () => {
+    if (!unverifiedEmail) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await resendConfirmationMobile({ email: unverifiedEmail });
+      router.push({
+        pathname: '/(auth)/verify-otp',
+        params: { email: unverifiedEmail },
+      } as never);
+    } catch (err) {
       setErrorMsg(
-        err instanceof MobileApiError ? err.message : 'Unable to send OTP',
+        err instanceof MobileApiError
+          ? err.message
+          : 'Unable to resend verification code',
       );
     } finally {
       setLoading(false);
@@ -120,6 +149,18 @@ export default function LoginScreen() {
       )}
 
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
+      {unverifiedEmail ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={loading}
+          onPress={handleRecoverUnverified}
+          style={styles.button}
+        >
+          <Text style={styles.buttonText}>
+            Resend Verification Code & Verify Email
+          </Text>
+        </Pressable>
+      ) : null}
 
       <Link href="/(auth)/register" asChild>
         <Pressable>
