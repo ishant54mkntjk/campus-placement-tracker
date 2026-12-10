@@ -119,6 +119,7 @@ describe('Razorpay Test-Mode Payments API & Security', () => {
           driveId: 'drv_1',
           institutionId: 'inst_mit',
           title: 'Acme SDE',
+          participationFeeInr: 2500,
         },
       })
       .resolvesOnce({
@@ -603,5 +604,51 @@ describe('Razorpay Test-Mode Payments API & Security', () => {
       (JSON.parse(webhookRefundRes.body ?? '{}') as { processed: boolean })
         .processed,
     ).toBe(true);
+
+    // 5. Authoritative drive fee rejects mismatched client amountInr (400)
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'rec_1',
+          institutionId: 'inst_mit',
+          email: 'rec@acme.com',
+          role: 'RECRUITER',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          driveId: 'drv_1',
+          title: 'Acme Drive',
+          participationFeeInr: 5000,
+          status: 'OPEN',
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          driveId: 'drv_1',
+          recruiterId: 'rec_1',
+        },
+      });
+    const mismatchRes = await handler(
+      makeEvent('POST', '/v1/payments/orders', {
+        driveId: 'drv_1',
+        amountInr: 100,
+      }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'rec_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(mismatchRes.statusCode).toBe(400);
+    expect(mismatchRes.body).toContain('INR 5000');
   });
 });

@@ -47,12 +47,14 @@ export async function fetchPayments(cursor?: string) {
   return parseProxyJson<{ items: PaymentItem[]; nextCursor?: string }>(res);
 }
 
-export async function createPaymentOrder(driveId: string, amountInr: number) {
+export async function createPaymentOrder(driveId: string, amountInr?: number) {
   const res = await fetch('/api/proxy/v1/payments/orders', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     credentials: 'same-origin',
-    body: JSON.stringify({ driveId, amountInr }),
+    body: JSON.stringify(
+      amountInr !== undefined ? { driveId, amountInr } : { driveId },
+    ),
   });
   return parseProxyJson<{
     payment: PaymentItem;

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { ZodType } from 'zod';
 import {
+  DEFAULT_DRIVE_PARTICIPATION_FEE_INR,
   evaluateStudentEligibility,
   type DriveAssignmentRecord,
   type DriveRecord,
@@ -65,6 +66,7 @@ export interface PublicDriveSummary {
   driveDate: string;
   applicationDeadline: string;
   status: DriveRecord['status'];
+  participationFeeInr: number;
   createdBy: string;
   version: number;
   createdAt: string;
@@ -87,6 +89,8 @@ export function toDriveSummary(record: DriveRecord): PublicDriveSummary {
     driveDate: record.driveDate,
     applicationDeadline: record.applicationDeadline,
     status: record.status,
+    participationFeeInr:
+      record.participationFeeInr ?? DEFAULT_DRIVE_PARTICIPATION_FEE_INR,
     createdBy: record.createdBy,
     version: record.version,
     createdAt: record.createdAt,

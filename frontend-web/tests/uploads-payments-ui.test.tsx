@@ -182,13 +182,37 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
     });
   });
 
-  it('allows RECRUITER to initiate Pay Now order and verify payment', async () => {
+  it('allows RECRUITER to initiate Pay Now Checkout (card-first, UPI hidden), auto-verify signature, and handle dismissal', async () => {
+    let verifyCalled = false;
+    let failCalled = false;
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === 'string' ? input : input.toString();
         const method = init?.method ?? 'GET';
         if (url === '/api/proxy/v1/payments' && method === 'GET') {
-          return new Response(JSON.stringify({ items: [] }), { status: 200 });
+          return new Response(
+            JSON.stringify({
+              items: verifyCalled
+                ? [
+                    {
+                      paymentId: 'pay_new_1',
+                      institutionId: 'inst_default',
+                      driveId: 'drv_1',
+                      driveTitle: 'Acme SDE 2027',
+                      recruiterUserId: 'rec_1',
+                      amountInr: 5000,
+                      currency: 'INR',
+                      status: 'SUCCEEDED',
+                      razorpayOrderId: 'order_test_99',
+                      razorpayPaymentId: 'pay_rp_99',
+                      createdAt: '2027-01-10T10:00:00Z',
+                      updatedAt: '2027-01-10T10:01:00Z',
+                    },
+                  ]
+                : [],
+            }),
+            { status: 200 },
+          );
         }
         if (url === '/api/proxy/v1/drives' && method === 'GET') {
           return new Response(
@@ -198,6 +222,7 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
                   driveId: 'drv_1',
                   title: 'Acme SDE 2027',
                   companyName: 'Acme Corp',
+                  participationFeeInr: 5000,
                   status: 'OPEN',
                 },
               ],
@@ -206,6 +231,11 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
           );
         }
         if (url === '/api/proxy/v1/payments/orders' && method === 'POST') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            driveId: string;
+            amountInr?: number;
+          };
+          expect(body).toEqual({ driveId: 'drv_1', amountInr: 5000 });
           return new Response(
             JSON.stringify({
               payment: {
@@ -226,12 +256,13 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
                 amount: 500000,
                 currency: 'INR',
               },
-              keyId: 'rzp_test_key',
+              keyId: 'rzp_test_U9764ILTtgGc27',
             }),
             { status: 201 },
           );
         }
         if (url === '/api/proxy/v1/payments/verify' && method === 'POST') {
+          verifyCalled = true;
           return new Response(
             JSON.stringify({
               payment: {
@@ -252,6 +283,27 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
             { status: 200 },
           );
         }
+        if (url === '/api/proxy/v1/payments/fail' && method === 'POST') {
+          failCalled = true;
+          return new Response(
+            JSON.stringify({
+              payment: {
+                paymentId: 'pay_new_1',
+                institutionId: 'inst_default',
+                driveId: 'drv_1',
+                driveTitle: 'Acme SDE 2027',
+                recruiterUserId: 'rec_1',
+                amountInr: 5000,
+                currency: 'INR',
+                status: 'FAILED',
+                razorpayOrderId: 'order_test_99',
+                createdAt: '2027-01-10T10:00:00Z',
+                updatedAt: '2027-01-10T10:01:00Z',
+              },
+            }),
+            { status: 200 },
+          );
+        }
         return new Response(JSON.stringify({ message: 'Unexpected call' }), {
           status: 500,
         });
@@ -259,32 +311,53 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
+    const captured: {
+      current: {
+        amount: number;
+        config?: { display?: { hide?: Array<{ method: string }> } };
+        handler: (resp: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => void;
+      } | null;
+    } = { current: null };
+
+    class MockRazorpay {
+      constructor(opts: typeof captured.current) {
+        captured.current = opts;
+      }
+      on() {}
+      open() {
+        captured.current?.handler({
+          razorpay_payment_id: 'pay_rp_99',
+          razorpay_order_id: 'order_test_99',
+          razorpay_signature: 'sig_valid_hex_123456',
+        });
+      }
+    }
+    window.Razorpay = MockRazorpay as unknown as typeof window.Razorpay;
+
     render(<PaymentsPanel role="RECRUITER" />);
 
     await waitFor(() => {
       expect(screen.getByText(/Acme SDE 2027 — Acme Corp/)).toBeInTheDocument();
     });
+    expect(screen.queryByPlaceholderText('HMAC SHA-256 hex')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Pay Now' }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Created Razorpay Test Order order_test_99/i),
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.change(screen.getByPlaceholderText('pay_...'), {
-      target: { value: 'pay_rp_99' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('HMAC SHA-256 hex'), {
-      target: { value: '0123456789abcdef0123456789abcdef' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify Payment' }));
 
     await waitFor(() => {
       expect(
         screen.getByText(/Payment verified successfully\./i),
       ).toBeInTheDocument();
     });
+    expect(captured.current?.amount).toBe(500000);
+    expect(captured.current?.config?.display?.hide).toEqual([
+      { method: 'upi' },
+    ]);
+    expect(verifyCalled).toBe(true);
+    expect(failCalled).toBe(false);
+    delete window.Razorpay;
   });
 });

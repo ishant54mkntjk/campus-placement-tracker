@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { ZodType } from 'zod';
+import { DEFAULT_DRIVE_PARTICIPATION_FEE_INR } from '../domain/placement.js';
 import {
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
@@ -164,7 +165,18 @@ export class PaymentsService {
       throw new ForbiddenError('Recruiter is not assigned to this drive');
     }
 
-    const amountPaise = Math.round(input.amountInr * 100);
+    const authoritativeFeeInr =
+      drive.participationFeeInr ?? DEFAULT_DRIVE_PARTICIPATION_FEE_INR;
+    if (
+      input.amountInr !== undefined &&
+      input.amountInr !== authoritativeFeeInr
+    ) {
+      throw new ValidationError(
+        `Participation fee for this drive is INR ${authoritativeFeeInr}`,
+      );
+    }
+
+    const amountPaise = Math.round(authoritativeFeeInr * 100);
     const paymentId = `pay_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     const rpOrder = await rp.client.createOrder({
       amountPaise,

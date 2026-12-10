@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError } from '@/features/auth/api';
 import { fetchDrives, type DriveItem } from '@/features/drives/api';
 import {
@@ -12,6 +12,8 @@ import {
   type PaymentItem,
   type PaymentStatus,
 } from '../api';
+
+const DEFAULT_PARTICIPATION_FEE_INR = 5000;
 
 interface RazorpayCheckoutInstance {
   open(): void;
@@ -32,6 +34,17 @@ declare global {
       name: string;
       description: string;
       order_id: string;
+      config?: {
+        display?: {
+          blocks?: Record<
+            string,
+            { name: string; instruments: Array<{ method: string }> }
+          >;
+          hide?: Array<{ method: string }>;
+          sequence?: string[];
+          preferences?: { show_default_blocks?: boolean };
+        };
+      };
       handler: (response: {
         razorpay_payment_id: string;
         razorpay_order_id: string;
@@ -72,23 +85,15 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
   const [items, setItems] = useState<PaymentItem[]>([]);
   const [drives, setDrives] = useState<DriveItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [driveId, setDriveId] = useState('');
-  const [amountInr, setAmountInr] = useState('5000');
-  const [activeOrder, setActiveOrder] = useState<{
-    paymentId: string;
-    orderId: string;
-    keyId: string;
-    driveTitle: string;
-  } | null>(null);
-  const [razorpayPaymentId, setRazorpayPaymentId] = useState('');
-  const [razorpaySignature, setRazorpaySignature] = useState('');
   const [refundReason, setRefundReason] = useState('Drive cancelled by TPO');
   const [pendingRefund, setPendingRefund] = useState<PaymentItem | null>(null);
   const [modalRefundReason, setModalRefundReason] = useState(
     'Drive cancelled by TPO',
   );
   const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
-  const [creatingOrder, setCreatingOrder] = useState(false);
+  const [creatingOrderDriveId, setCreatingOrderDriveId] = useState<
+    string | null
+  >(null);
 
   // Admin search & filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -99,6 +104,11 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const refreshPayments = useCallback(async () => {
+    const res = await fetchPayments();
+    setItems(res.items);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,10 +126,6 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
         if (!cancelled) {
           setItems(payRes.items);
           setDrives(drvRes.items);
-          const firstDrive = drvRes.items[0];
-          if (firstDrive && !driveId) {
-            setDriveId(firstDrive.driveId);
-          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -137,7 +143,7 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
     return () => {
       cancelled = true;
     };
-  }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [role]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -155,90 +161,127 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
     });
   }, [items, searchQuery, statusFilter, dateFilter]);
 
-  async function initiateOrderForDrive(targetDriveId: string) {
-    if (!targetDriveId.trim() || creatingOrder) return;
+  async function initiateOrderForDrive(drive: DriveItem) {
+    if (creatingOrderDriveId) return;
+    const feeInr = drive.participationFeeInr ?? DEFAULT_PARTICIPATION_FEE_INR;
     setErrorMsg(null);
     setStatusMsg(null);
-    setCreatingOrder(true);
+    setCreatingOrderDriveId(drive.driveId);
     try {
-      const res = await createPaymentOrder(
-        targetDriveId.trim(),
-        Number(amountInr),
-      );
+      const res = await createPaymentOrder(drive.driveId, feeInr);
       setItems((prev) => [res.payment, ...prev]);
       const driveTitle =
-        res.payment.driveTitle ?? `Drive ${res.payment.driveId}`;
-      setActiveOrder({
-        paymentId: res.payment.paymentId,
-        orderId: res.razorpayOrder.id,
-        keyId: res.keyId,
-        driveTitle,
-      });
+        res.payment.driveTitle ?? drive.title ?? `Drive ${drive.driveId}`;
       setStatusMsg(
-        `Created Razorpay Test Order ${res.razorpayOrder.id} (${res.keyId}).`,
+        `Created Razorpay Test Order ${res.razorpayOrder.id} for INR ${formatPaymentAmount(res.payment)}. Opening Checkout...`,
       );
 
       const loaded = await loadRazorpayCheckoutScript();
-      if (loaded && window.Razorpay) {
-        const checkout = new window.Razorpay({
-          key: res.keyId,
-          amount: res.razorpayOrder.amount,
-          currency: res.razorpayOrder.currency,
-          name: 'Campus Placement Tracker',
-          description: `Recruiter participation fee — ${driveTitle}`,
-          order_id: res.razorpayOrder.id,
-          handler: (rpResp) => {
-            void verifyPayment({
-              paymentId: res.payment.paymentId,
-              razorpayOrderId: rpResp.razorpay_order_id,
-              razorpayPaymentId: rpResp.razorpay_payment_id,
-              razorpaySignature: rpResp.razorpay_signature,
-            })
-              .then((verified) => {
-                setItems((prev) =>
-                  prev.map((p) =>
-                    p.paymentId === verified.payment.paymentId
-                      ? verified.payment
-                      : p,
-                  ),
-                );
-                setActiveOrder(null);
-                setStatusMsg('Payment verified successfully.');
-              })
-              .catch((verifyErr) => {
-                setErrorMsg(
-                  verifyErr instanceof ApiClientError
-                    ? verifyErr.message
-                    : 'Payment verification failed.',
-                );
-              });
+      if (!loaded || !window.Razorpay) {
+        setErrorMsg(
+          'Unable to load Razorpay Checkout script. Please check your network and retry.',
+        );
+        return;
+      }
+
+      let settled = false;
+      const checkout = new window.Razorpay({
+        key: res.keyId,
+        amount: res.razorpayOrder.amount,
+        currency: res.razorpayOrder.currency,
+        name: 'Campus Placement Tracker',
+        description: `Recruiter participation fee — ${driveTitle}`,
+        order_id: res.razorpayOrder.id,
+        config: {
+          display: {
+            blocks: {
+              card_block: {
+                name: 'Pay Using Test Card',
+                instruments: [{ method: 'card' }],
+              },
+            },
+            hide: [{ method: 'upi' }],
+            sequence: ['block.card_block'],
+            preferences: { show_default_blocks: true },
           },
-        });
-        checkout.on('payment.failed', (failResp) => {
-          void failPayment({
+        },
+        handler: (rpResp) => {
+          settled = true;
+          void verifyPayment({
             paymentId: res.payment.paymentId,
-            razorpayOrderId: res.razorpayOrder.id,
-            razorpayPaymentId: failResp.error?.metadata?.payment_id,
-            reason:
-              failResp.error?.description ?? 'Razorpay test payment failed',
+            razorpayOrderId: rpResp.razorpay_order_id,
+            razorpayPaymentId: rpResp.razorpay_payment_id,
+            razorpaySignature: rpResp.razorpay_signature,
           })
-            .then((failedRes) => {
+            .then(async (verified) => {
               setItems((prev) =>
                 prev.map((p) =>
-                  p.paymentId === failedRes.payment.paymentId
-                    ? failedRes.payment
+                  p.paymentId === verified.payment.paymentId
+                    ? verified.payment
                     : p,
                 ),
               );
-              setActiveOrder(null);
-              setErrorMsg(
-                failResp.error?.description ?? 'Razorpay test payment failed.',
-              );
+              await refreshPayments().catch(() => undefined);
+              setStatusMsg('Payment verified successfully.');
             })
-            .catch(() => undefined);
-        });
-        checkout.open();
-      }
+            .catch((verifyErr) => {
+              setErrorMsg(
+                verifyErr instanceof ApiClientError
+                  ? verifyErr.message
+                  : 'Payment signature verification failed.',
+              );
+            });
+        },
+        modal: {
+          ondismiss: () => {
+            if (settled) return;
+            settled = true;
+            void failPayment({
+              paymentId: res.payment.paymentId,
+              razorpayOrderId: res.razorpayOrder.id,
+              reason: 'Checkout cancelled by recruiter',
+            })
+              .then(async (failedRes) => {
+                setItems((prev) =>
+                  prev.map((p) =>
+                    p.paymentId === failedRes.payment.paymentId
+                      ? failedRes.payment
+                      : p,
+                  ),
+                );
+                await refreshPayments().catch(() => undefined);
+                setErrorMsg(
+                  'Payment cancelled before completion. You can click Pay Now to retry.',
+                );
+              })
+              .catch(() => undefined);
+          },
+        },
+      });
+      checkout.on('payment.failed', (failResp) => {
+        settled = true;
+        void failPayment({
+          paymentId: res.payment.paymentId,
+          razorpayOrderId: res.razorpayOrder.id,
+          razorpayPaymentId: failResp.error?.metadata?.payment_id,
+          reason: failResp.error?.description ?? 'Razorpay test payment failed',
+        })
+          .then(async (failedRes) => {
+            setItems((prev) =>
+              prev.map((p) =>
+                p.paymentId === failedRes.payment.paymentId
+                  ? failedRes.payment
+                  : p,
+              ),
+            );
+            await refreshPayments().catch(() => undefined);
+            setErrorMsg(
+              failResp.error?.description ?? 'Razorpay test payment failed.',
+            );
+          })
+          .catch(() => undefined);
+      });
+      checkout.open();
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
@@ -246,42 +289,37 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
           : 'Unable to create payment order.',
       );
     } finally {
-      setCreatingOrder(false);
+      setCreatingOrderDriveId(null);
     }
   }
 
-  async function handleCreateOrder(e: React.FormEvent) {
-    e.preventDefault();
-    await initiateOrderForDrive(driveId);
-  }
-
-  async function handleVerifyOrder(e: React.FormEvent) {
-    e.preventDefault();
-    if (!activeOrder) return;
+  async function handleCancelPendingOrder(payment: PaymentItem) {
+    if (busyPaymentId) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    setBusyPaymentId(payment.paymentId);
     try {
-      const res = await verifyPayment({
-        paymentId: activeOrder.paymentId,
-        razorpayOrderId: activeOrder.orderId,
-        razorpayPaymentId: razorpayPaymentId.trim(),
-        razorpaySignature: razorpaySignature.trim(),
+      const res = await failPayment({
+        paymentId: payment.paymentId,
+        razorpayOrderId: payment.razorpayOrderId,
+        reason: 'Cancelled abandoned pending checkout',
       });
       setItems((prev) =>
         prev.map((p) =>
           p.paymentId === res.payment.paymentId ? res.payment : p,
         ),
       );
-      setActiveOrder(null);
-      setRazorpayPaymentId('');
-      setRazorpaySignature('');
-      setStatusMsg('Payment verified successfully.');
+      setStatusMsg(
+        `Pending order ${payment.razorpayOrderId} marked FAILED. You can now click Pay Now to retry.`,
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : 'Payment verification failed.',
+          : 'Unable to cancel pending order.',
       );
+    } finally {
+      setBusyPaymentId(null);
     }
   }
 
@@ -321,18 +359,25 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
       </h2>
       <p className="mt-1 text-xs text-slate-500">
         Student applications remain 100% free. Only recruiter participation fees
-        use Razorpay Test Mode.
+        use Razorpay Test Mode (Card / Netbanking — UPI QR disabled in Test
+        Mode).
       </p>
 
       {role === 'RECRUITER' ? (
         <div className="mt-4 space-y-3">
-          {drives.length > 0 && (
+          {drives.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No assigned placement drives available for payment yet.
+            </p>
+          ) : (
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs font-semibold uppercase text-slate-600">
                 Assigned Drives Participation Fee
               </p>
               {drives.map((d) => {
                 const latestPay = items.find((p) => p.driveId === d.driveId);
+                const feeInr =
+                  d.participationFeeInr ?? DEFAULT_PARTICIPATION_FEE_INR;
                 return (
                   <div
                     key={d.driveId}
@@ -343,98 +388,42 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
                         {d.title} — {d.companyName}
                       </span>
                       <span className="ml-2 text-xs text-slate-500">
-                        Fee: INR {amountInr} · Status:{' '}
+                        Fee: INR {feeInr.toLocaleString('en-IN')} · Status:{' '}
                         <strong>{latestPay?.status ?? 'UNPAID'}</strong>
                       </span>
                     </div>
-                    {(!latestPay || latestPay.status === 'FAILED') && (
-                      <button
-                        type="button"
-                        disabled={creatingOrder}
-                        onClick={() => void initiateOrderForDrive(d.driveId)}
-                        className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                      >
-                        Pay Now
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {(!latestPay || latestPay.status === 'FAILED') && (
+                        <button
+                          type="button"
+                          disabled={creatingOrderDriveId === d.driveId}
+                          onClick={() => void initiateOrderForDrive(d)}
+                          className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          {creatingOrderDriveId === d.driveId
+                            ? 'Opening Checkout...'
+                            : 'Pay Now'}
+                        </button>
+                      )}
+                      {latestPay?.status === 'PENDING' && (
+                        <button
+                          type="button"
+                          disabled={busyPaymentId === latestPay.paymentId}
+                          onClick={() =>
+                            void handleCancelPendingOrder(latestPay)
+                          }
+                          className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          Cancel Pending Order
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
-
-          <form
-            onSubmit={(e) => void handleCreateOrder(e)}
-            className="flex flex-wrap items-end gap-3"
-          >
-            <label className="text-xs font-medium text-slate-700">
-              Drive ID
-              <input
-                type="text"
-                required
-                value={driveId}
-                onChange={(e) => setDriveId(e.target.value)}
-                placeholder="drv_..."
-                className="mt-1 block rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </label>
-            <label className="text-xs font-medium text-slate-700">
-              Amount (INR)
-              <input
-                type="number"
-                required
-                min={100}
-                max={500000}
-                value={amountInr}
-                onChange={(e) => setAmountInr(e.target.value)}
-                className="mt-1 block w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={creatingOrder}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {creatingOrder ? 'Creating Order...' : 'Create Test Order'}
-            </button>
-          </form>
         </div>
-      ) : null}
-
-      {activeOrder ? (
-        <form
-          onSubmit={(e) => void handleVerifyOrder(e)}
-          className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-indigo-100 bg-indigo-50 p-3"
-        >
-          <label className="text-xs font-medium text-slate-700">
-            Razorpay Payment ID
-            <input
-              type="text"
-              required
-              value={razorpayPaymentId}
-              onChange={(e) => setRazorpayPaymentId(e.target.value)}
-              placeholder="pay_..."
-              className="mt-1 block rounded border border-slate-300 bg-white px-2.5 py-1 text-sm"
-            />
-          </label>
-          <label className="text-xs font-medium text-slate-700">
-            Razorpay Signature
-            <input
-              type="text"
-              required
-              value={razorpaySignature}
-              onChange={(e) => setRazorpaySignature(e.target.value)}
-              placeholder="HMAC SHA-256 hex"
-              className="mt-1 block rounded border border-slate-300 bg-white px-2.5 py-1 text-sm"
-            />
-          </label>
-          <button
-            type="submit"
-            className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
-          >
-            Verify Payment
-          </button>
-        </form>
       ) : null}
 
       {role === 'TPO_ADMIN' ? (

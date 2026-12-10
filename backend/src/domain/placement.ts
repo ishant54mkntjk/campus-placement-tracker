@@ -5,6 +5,8 @@ import type {
   OfferStatus,
 } from './statuses.js';
 
+export const DEFAULT_DRIVE_PARTICIPATION_FEE_INR = 5000;
+
 export interface DriveRecord {
   PK: string;
   SK: string;
@@ -27,6 +29,7 @@ export interface DriveRecord {
   driveDate: string;
   applicationDeadline: string;
   status: DriveStatus;
+  participationFeeInr?: number;
   isArchived?: boolean;
   archivedAt?: string;
   archivedBy?: string;

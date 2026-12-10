@@ -13,7 +13,8 @@ export const createPaymentOrderSchema = z
     amountInr: z
       .number()
       .min(100, 'Minimum drive fee is INR 100')
-      .max(500000, 'Maximum drive fee is INR 500,000'),
+      .max(500000, 'Maximum drive fee is INR 500,000')
+      .optional(),
   })
   .strict();
 

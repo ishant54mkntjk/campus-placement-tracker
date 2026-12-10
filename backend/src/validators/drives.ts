@@ -52,6 +52,11 @@ export const createDriveSchema = z
       .default([]),
     driveDate: isoDatetimeString('Drive date'),
     applicationDeadline: isoDatetimeString('Application deadline'),
+    participationFeeInr: z
+      .number()
+      .min(100, 'Participation fee must be at least INR 100')
+      .max(500000, 'Participation fee must be at most INR 500,000')
+      .optional(),
     recruiterIds: z.array(safeKeyIdSchema('Recruiter ID')).max(20).optional(),
   })
   .strict()
@@ -86,6 +91,11 @@ export const updateDriveSchema = z
       .optional(),
     driveDate: isoDatetimeString('Drive date').optional(),
     applicationDeadline: isoDatetimeString('Application deadline').optional(),
+    participationFeeInr: z
+      .number()
+      .min(100, 'Participation fee must be at least INR 100')
+      .max(500000, 'Participation fee must be at most INR 500,000')
+      .optional(),
   })
   .strict()
   .refine((obj) => Object.keys(obj).length > 0, {

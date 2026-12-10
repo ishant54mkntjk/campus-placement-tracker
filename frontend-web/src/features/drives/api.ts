@@ -27,6 +27,7 @@ export interface DriveItem {
   driveDate: string;
   applicationDeadline: string;
   status: DriveStatus;
+  participationFeeInr?: number;
   hasApplied?: boolean;
   eligibility?: {
     eligible: boolean;
