@@ -89,7 +89,57 @@ export async function fetchMyUploads(cursor?: string) {
   return parseProxyJson<{ items: UploadItem[]; nextCursor?: string }>(res);
 }
 
-export async function getUploadDownloadUrl(uploadId: string) {
+export interface UploadDownloadResponse {
+  uploadId: string;
+  fileName: string;
+  contentType: string;
+  downloadUrl: string;
+  expiresInSeconds: number;
+}
+
+export function validateDownloadResponse(
+  data: Partial<UploadDownloadResponse> | null | undefined,
+  fallbackFileName?: string,
+): UploadDownloadResponse {
+  const rawUrl =
+    typeof data?.downloadUrl === 'string' ? data.downloadUrl.trim() : '';
+  if (!rawUrl) {
+    throw new Error('Download URL is missing from the server response.');
+  }
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    throw new Error('Download URL returned by the server is malformed.');
+  }
+
+  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+    throw new Error('Download URL uses an unsupported protocol.');
+  }
+
+  const fileName =
+    typeof data?.fileName === 'string' && data.fileName.trim().length > 0
+      ? data.fileName.trim()
+      : fallbackFileName?.trim() || 'document';
+
+  return {
+    uploadId: typeof data?.uploadId === 'string' ? data.uploadId : '',
+    fileName,
+    contentType:
+      typeof data?.contentType === 'string' && data.contentType.trim()
+        ? data.contentType
+        : 'application/octet-stream',
+    downloadUrl: parsedUrl.toString(),
+    expiresInSeconds:
+      typeof data?.expiresInSeconds === 'number' ? data.expiresInSeconds : 300,
+  };
+}
+
+export async function getUploadDownloadUrl(
+  uploadId: string,
+  fallbackFileName?: string,
+) {
   const res = await fetch(
     `/api/proxy/v1/uploads/${encodeURIComponent(uploadId)}/download`,
     {
@@ -98,13 +148,46 @@ export async function getUploadDownloadUrl(uploadId: string) {
       cache: 'no-store',
     },
   );
-  return parseProxyJson<{
-    uploadId: string;
-    fileName: string;
-    contentType: string;
-    downloadUrl: string;
-    expiresInSeconds: number;
-  }>(res);
+  const data = await parseProxyJson<Partial<UploadDownloadResponse>>(res);
+  return validateDownloadResponse(data, fallbackFileName);
+}
+
+export async function downloadPresignedUpload(
+  uploadId: string,
+  fallbackFileName?: string,
+): Promise<{ fileName: string; blob: Blob }> {
+  let meta = await getUploadDownloadUrl(uploadId, fallbackFileName);
+  let fileRes = await fetch(meta.downloadUrl, {
+    method: 'GET',
+    cache: 'no-store',
+  });
+
+  // Presigned S3 URLs return 403/400 when expired; request a fresh URL once and retry.
+  if (fileRes.status === 403 || fileRes.status === 400) {
+    meta = await getUploadDownloadUrl(uploadId, fallbackFileName);
+    fileRes = await fetch(meta.downloadUrl, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+  }
+
+  if (!fileRes.ok) {
+    if (fileRes.status === 403 || fileRes.status === 400) {
+      throw new Error(
+        'The download link has expired or access was denied. Please try again.',
+      );
+    }
+    throw new Error(`Unable to download file (HTTP ${fileRes.status}).`);
+  }
+
+  const blob = await fileRes.blob();
+  if (blob.size === 0) {
+    throw new Error('Downloaded file is empty.');
+  }
+  return {
+    fileName: meta.fileName,
+    blob,
+  };
 }
 
 export async function deleteUpload(uploadId: string) {

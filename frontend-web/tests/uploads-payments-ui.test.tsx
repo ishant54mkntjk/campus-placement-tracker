@@ -236,6 +236,207 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('downloads a completed PDF via presigned URL with filename and retries expired URLs', async () => {
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:https://app.test/pdf-1');
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const completedItem = {
+      uploadId: 'upl_dl_1',
+      institutionId: 'inst_default',
+      userId: 'rec_1',
+      category: 'offers',
+      fileName: 'offer_letter.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 2048,
+      status: 'COMPLETED',
+      createdAt: '2027-01-10T10:00:00Z',
+    };
+
+    const fetchMock = vi
+      .fn()
+      // Initial list
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ items: [completedItem] }), {
+          status: 200,
+        }),
+      )
+      // First download intent -> returns expired URL
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            uploadId: 'upl_dl_1',
+            fileName: 'offer_letter.pdf',
+            contentType: 'application/pdf',
+            downloadUrl: 'https://s3.example.com/expired-url',
+            expiresInSeconds: 300,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+      // S3 returns 403 for expired presigned URL
+      .mockResolvedValueOnce(new Response('Expired', { status: 403 }))
+      // Retry: fresh presigned URL
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            uploadId: 'upl_dl_1',
+            fileName: 'offer_letter.pdf',
+            contentType: 'application/pdf',
+            downloadUrl: 'https://s3.example.com/fresh-url',
+            expiresInSeconds: 300,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+      // S3 returns actual PDF bytes
+      .mockResolvedValueOnce(
+        new Response(
+          new Blob(['%PDF-1.4\n%test'], { type: 'application/pdf' }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/pdf' },
+          },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <FileUploadPanel
+        category="offers"
+        title="Offer Letters (PDF / JPG / PNG <= 5 MB)"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('offer_letter.pdf')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Downloaded offer_letter.pdf.'),
+      ).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      '/api/proxy/v1/uploads/upl_dl_1/download',
+    );
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      'https://s3.example.com/expired-url',
+    );
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(
+      '/api/proxy/v1/uploads/upl_dl_1/download',
+    );
+    expect(fetchMock.mock.calls[4]?.[0]).toBe(
+      'https://s3.example.com/fresh-url',
+    );
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    anchorClickSpy.mockRestore();
+  });
+
+  it('shows clear errors for invalid download response, unauthorized access, and S3 download failure', async () => {
+    const completedItem = {
+      uploadId: 'upl_dl_err',
+      institutionId: 'inst_default',
+      userId: 'rec_1',
+      category: 'offers',
+      fileName: 'offer_err.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 2048,
+      status: 'COMPLETED',
+      createdAt: '2027-01-10T10:00:00Z',
+    };
+
+    const fetchMock = vi
+      .fn()
+      // Initial list
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ items: [completedItem] }), {
+          status: 200,
+        }),
+      )
+      // 1. Invalid response (missing downloadUrl)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ uploadId: 'upl_dl_err', fileName: 'offer_err.pdf' }),
+          { status: 200 },
+        ),
+      )
+      // 2. Unauthorized access (403)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'FORBIDDEN',
+            message: 'Recruiter is not assigned to this drive',
+          }),
+          { status: 403 },
+        ),
+      )
+      // 3. S3 download failure (500)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            uploadId: 'upl_dl_err',
+            fileName: 'offer_err.pdf',
+            contentType: 'application/pdf',
+            downloadUrl: 'https://s3.example.com/failing-url',
+            expiresInSeconds: 300,
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response('Server Error', { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <FileUploadPanel
+        category="offers"
+        title="Offer Letters (PDF / JPG / PNG <= 5 MB)"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('offer_err.pdf')).toBeInTheDocument();
+    });
+
+    // 1. Invalid response
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Download URL is missing from the server response.',
+      );
+    });
+
+    // 2. Unauthorized access
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Recruiter is not assigned to this drive',
+      );
+    });
+
+    // 3. S3 failure
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Unable to download file (HTTP 500).',
+      );
+    });
+  });
+
   it('allows TPO_ADMIN to refund a successful recruiter payment', async () => {
     const fetchMock = vi
       .fn()

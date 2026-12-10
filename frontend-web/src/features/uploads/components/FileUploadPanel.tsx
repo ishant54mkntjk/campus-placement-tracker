@@ -6,8 +6,8 @@ import {
   completeUpload,
   createUploadIntent,
   deleteUpload,
+  downloadPresignedUpload,
   fetchMyUploads,
-  getUploadDownloadUrl,
   uploadFileToPresignedUrl,
   type UploadCategory,
   type UploadItem,
@@ -97,6 +97,7 @@ export function FileUploadPanel({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -179,17 +180,38 @@ export function FileUploadPanel({
     }
   }
 
-  async function handleDownload(uploadId: string) {
+  function triggerBrowserDownload(blob: Blob, fileName: string) {
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    anchor.rel = 'noopener noreferrer';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+
+  async function handleDownload(item: UploadItem) {
+    setDownloadingId(item.uploadId);
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
-      const res = await getUploadDownloadUrl(uploadId);
-      window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
+      const { blob, fileName } = await downloadPresignedUpload(
+        item.uploadId,
+        item.fileName,
+      );
+      triggerBrowserDownload(blob, fileName);
+      setStatusMsg(`Downloaded ${fileName}.`);
     } catch (err) {
       setErrorMsg(
-        err instanceof ApiClientError
+        err instanceof ApiClientError || err instanceof Error
           ? err.message
-          : 'Unable to generate download URL.',
+          : 'Unable to download file.',
       );
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -266,10 +288,13 @@ export function FileUploadPanel({
                 {item.status === 'COMPLETED' ? (
                   <button
                     type="button"
-                    onClick={() => void handleDownload(item.uploadId)}
-                    className="rounded bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900"
+                    disabled={downloadingId === item.uploadId}
+                    onClick={() => void handleDownload(item)}
+                    className="rounded bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
                   >
-                    Download
+                    {downloadingId === item.uploadId
+                      ? 'Downloading...'
+                      : 'Download'}
                   </button>
                 ) : null}
                 <button
