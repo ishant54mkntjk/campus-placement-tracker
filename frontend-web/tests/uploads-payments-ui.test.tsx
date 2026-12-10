@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsPanel } from '@/features/payments/components/PaymentsPanel';
-import { FileUploadPanel } from '@/features/uploads/components/FileUploadPanel';
+import {
+  FileUploadPanel,
+  normalizeUploadFilename,
+} from '@/features/uploads/components/FileUploadPanel';
 
 describe('Phase 7 Web Uploads and Payments UI', () => {
   beforeEach(() => {
@@ -116,6 +119,121 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
         screen.getByText('Uploaded resume.pdf securely.'),
       ).toBeInTheDocument();
     });
+  });
+
+  it('normalizes filenames with spaces, parentheses, special characters, and long names while rejecting empty bases', async () => {
+    expect(
+      normalizeUploadFilename('Ishant Yadav Resume (4).pdf', 'application/pdf'),
+    ).toBe('Ishant_Yadav_Resume_4.pdf');
+    expect(
+      normalizeUploadFilename(
+        'Offer@Letter#2027!(Final).PDF',
+        'application/pdf',
+      ),
+    ).toBe('OfferLetter2027Final.pdf');
+    expect(normalizeUploadFilename('photo (1).jpeg', 'image/jpeg')).toBe(
+      'photo_1.jpeg',
+    );
+    expect(normalizeUploadFilename('badge.png', 'image/png')).toBe('badge.png');
+    expect(normalizeUploadFilename('()@.pdf', 'application/pdf')).toBeNull();
+
+    const longName = `${'a'.repeat(150)} (1).pdf`;
+    const normalizedLong = normalizeUploadFilename(longName, 'application/pdf');
+    expect(normalizedLong).not.toBeNull();
+    expect(normalizedLong!.length).toBeLessThanOrEqual(120);
+    expect(normalizedLong!.endsWith('.pdf')).toBe(true);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ items: [] }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            upload: {
+              uploadId: 'upl_norm_1',
+              institutionId: 'inst_default',
+              userId: 'rec_1',
+              category: 'offers',
+              fileName: 'Ishant_Yadav_Resume_4.pdf',
+              contentType: 'application/pdf',
+              sizeBytes: 8,
+              status: 'PENDING',
+              createdAt: '2027-01-10T10:00:00Z',
+            },
+            presignedPutUrl: 'https://s3.example.com/presigned-put',
+            expiresInSeconds: 300,
+          }),
+          { status: 201 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            upload: {
+              uploadId: 'upl_norm_1',
+              institutionId: 'inst_default',
+              userId: 'rec_1',
+              category: 'offers',
+              fileName: 'Ishant_Yadav_Resume_4.pdf',
+              contentType: 'application/pdf',
+              sizeBytes: 8,
+              status: 'COMPLETED',
+              createdAt: '2027-01-10T10:00:00Z',
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <FileUploadPanel
+        category="offers"
+        title="Offer Letters (PDF / JPG / PNG <= 5 MB)"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No files uploaded yet.')).toBeInTheDocument();
+    });
+
+    const input = screen.getByLabelText(
+      'Offer Letters (PDF / JPG / PNG <= 5 MB)',
+    );
+    const resumeFile = new File(['%PDF-1.4'], 'Ishant Yadav Resume (4).pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(input, { target: { files: [resumeFile] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload File' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Uploaded Ishant_Yadav_Resume_4.pdf securely.'),
+      ).toBeInTheDocument();
+    });
+
+    const intentCall = fetchMock.mock.calls[1];
+    expect(intentCall?.[0]).toBe('/api/proxy/v1/uploads/intent');
+    expect(
+      JSON.parse(String((intentCall?.[1] as RequestInit).body)),
+    ).toMatchObject({
+      category: 'offers',
+      fileName: 'Ishant_Yadav_Resume_4.pdf',
+    });
+
+    // Rejects filename with only unsupported characters without calling API
+    const invalidNameFile = new File(['%PDF-1.4'], '()@.pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(input, { target: { files: [invalidNameFile] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload File' }));
+    expect(
+      screen.getByText(/Filename is empty or contains only unsupported/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it('allows TPO_ADMIN to refund a successful recruiter payment', async () => {

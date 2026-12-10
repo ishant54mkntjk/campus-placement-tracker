@@ -14,11 +14,73 @@ import {
 } from '../api';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILENAME_LENGTH = 120;
+const MIN_FILENAME_LENGTH = 3;
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'image/jpeg',
   'image/png',
 ]);
+
+const MIME_DEFAULT_EXT: Readonly<Record<string, string>> = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+};
+
+const MIME_VALID_EXTS: Readonly<Record<string, readonly string[]>> = {
+  'application/pdf': ['.pdf'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+};
+
+/**
+ * Normalizes a user-selected filename to match backend SAFE_FILENAME_PATTERN
+ * (`^[A-Za-z0-9._ -]{3,120}$`) and MIME extension requirements without
+ * weakening backend validation. Returns null when the filename has no
+ * usable characters left.
+ */
+export function normalizeUploadFilename(
+  rawName: string,
+  contentType: string,
+): string | null {
+  const validExts = MIME_VALID_EXTS[contentType];
+  if (!validExts) return null;
+
+  const trimmed = rawName.trim();
+  const lastDot = trimmed.lastIndexOf('.');
+  const rawExt = lastDot > 0 ? trimmed.slice(lastDot).toLowerCase() : '';
+  const ext = validExts.includes(rawExt)
+    ? rawExt
+    : (MIME_DEFAULT_EXT[contentType] ?? '');
+  const rawBase = lastDot > 0 ? trimmed.slice(0, lastDot) : trimmed;
+
+  const cleanedBase = rawBase
+    .replace(/\s+/g, '_')
+    .replace(/[^A-Za-z0-9._-]/g, '')
+    .replace(/__+/g, '_')
+    .replace(/^[_.-]+|[_.-]+$/g, '');
+
+  if (!cleanedBase) {
+    return null;
+  }
+
+  const maxBaseLen = Math.max(1, MAX_FILENAME_LENGTH - ext.length);
+  const boundedBase = cleanedBase.slice(0, maxBaseLen).replace(/[_.-]+$/g, '');
+
+  if (!boundedBase) {
+    return null;
+  }
+
+  const finalName = `${boundedBase}${ext}`;
+  if (
+    finalName.length < MIN_FILENAME_LENGTH ||
+    finalName.length > MAX_FILENAME_LENGTH
+  ) {
+    return null;
+  }
+  return finalName;
+}
 
 export function FileUploadPanel({
   category,
@@ -75,19 +137,35 @@ export function FileUploadPanel({
       return;
     }
 
+    const normalizedName = normalizeUploadFilename(
+      selectedFile.name,
+      selectedFile.type,
+    );
+    if (!normalizedName) {
+      setErrorMsg(
+        'Filename is empty or contains only unsupported characters. Rename the file using letters or numbers and try again.',
+      );
+      return;
+    }
+
+    const uploadFile =
+      normalizedName === selectedFile.name
+        ? selectedFile
+        : new File([selectedFile], normalizedName, { type: selectedFile.type });
+
     setSubmitting(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
       const intent = await createUploadIntent({
         category,
-        fileName: selectedFile.name,
-        contentType: selectedFile.type,
-        sizeBytes: selectedFile.size,
+        fileName: normalizedName,
+        contentType: uploadFile.type,
+        sizeBytes: uploadFile.size,
         ...(driveId ? { driveId } : {}),
         ...(applicationId ? { applicationId } : {}),
       });
-      await uploadFileToPresignedUrl(intent.presignedPutUrl, selectedFile);
+      await uploadFileToPresignedUrl(intent.presignedPutUrl, uploadFile);
       const completed = await completeUpload(intent.upload.uploadId);
       setItems((prev) => [completed.upload, ...prev]);
       setSelectedFile(null);
