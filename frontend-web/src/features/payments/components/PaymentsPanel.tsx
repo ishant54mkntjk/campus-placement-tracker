@@ -185,6 +185,7 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
       }
 
       let settled = false;
+      let lastFailureReason: string | undefined;
       const checkout = new window.Razorpay({
         key: res.keyId,
         amount: res.razorpayOrder.amount,
@@ -196,7 +197,7 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
           display: {
             blocks: {
               card_block: {
-                name: 'Pay Using Test Card',
+                name: 'Pay Using Domestic Test Card',
                 instruments: [{ method: 'card' }],
               },
             },
@@ -239,7 +240,7 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
             void failPayment({
               paymentId: res.payment.paymentId,
               razorpayOrderId: res.razorpayOrder.id,
-              reason: 'Checkout cancelled by recruiter',
+              reason: lastFailureReason ?? 'Checkout cancelled by recruiter',
             })
               .then(async (failedRes) => {
                 setItems((prev) =>
@@ -251,7 +252,8 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
                 );
                 await refreshPayments().catch(() => undefined);
                 setErrorMsg(
-                  'Payment cancelled before completion. You can click Pay Now to retry.',
+                  lastFailureReason ??
+                    'Payment cancelled before completion. You can click Pay Now to retry.',
                 );
               })
               .catch(() => undefined);
@@ -259,27 +261,10 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
         },
       });
       checkout.on('payment.failed', (failResp) => {
-        settled = true;
-        void failPayment({
-          paymentId: res.payment.paymentId,
-          razorpayOrderId: res.razorpayOrder.id,
-          razorpayPaymentId: failResp.error?.metadata?.payment_id,
-          reason: failResp.error?.description ?? 'Razorpay test payment failed',
-        })
-          .then(async (failedRes) => {
-            setItems((prev) =>
-              prev.map((p) =>
-                p.paymentId === failedRes.payment.paymentId
-                  ? failedRes.payment
-                  : p,
-              ),
-            );
-            await refreshPayments().catch(() => undefined);
-            setErrorMsg(
-              failResp.error?.description ?? 'Razorpay test payment failed.',
-            );
-          })
-          .catch(() => undefined);
+        // Keep the order PENDING while Checkout remains open so the recruiter can retry another card/method.
+        lastFailureReason =
+          failResp.error?.description ?? 'Razorpay test payment failed';
+        setErrorMsg(lastFailureReason);
       });
       checkout.open();
     } catch (err) {
@@ -359,9 +344,19 @@ export function PaymentsPanel({ role }: { role: 'RECRUITER' | 'TPO_ADMIN' }) {
       </h2>
       <p className="mt-1 text-xs text-slate-500">
         Student applications remain 100% free. Only recruiter participation fees
-        use Razorpay Test Mode (Card / Netbanking — UPI QR disabled in Test
-        Mode).
+        use Razorpay Test Mode (Domestic Test Card / Netbanking — UPI QR
+        disabled in Test Mode).
       </p>
+      {role === 'RECRUITER' && (
+        <p className="mt-1 text-xs text-slate-500">
+          Supported Razorpay India Test Cards: Visa{' '}
+          <code className="font-mono">4100 2800 0000 1007</code>, Mastercard{' '}
+          <code className="font-mono">5555 5100 0008 1006</code>, or RuPay{' '}
+          <code className="font-mono">6527 6589 0000 1005</code> (any future
+          expiry, any 3-digit CVV; on the Razorpay bank simulator enter any 4–10
+          digit test OTP or use Netbanking → Success).
+        </p>
+      )}
 
       {role === 'RECRUITER' ? (
         <div className="mt-4 space-y-3">
