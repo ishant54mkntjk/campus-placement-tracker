@@ -302,13 +302,10 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
       )
       // S3 returns actual PDF bytes
       .mockResolvedValueOnce(
-        new Response(
-          new Blob(['%PDF-1.4\n%test'], { type: 'application/pdf' }),
-          {
-            status: 200,
-            headers: { 'content-type': 'application/pdf' },
-          },
-        ),
+        new Response('%PDF-1.4\n%test', {
+          status: 200,
+          headers: { 'content-type': 'application/pdf' },
+        }),
       );
     vi.stubGlobal('fetch', fetchMock);
 
