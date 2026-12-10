@@ -1,4 +1,8 @@
 import crypto from 'node:crypto';
+import {
+  GetSecretValueCommand,
+  SecretsManagerClient,
+} from '@aws-sdk/client-secrets-manager';
 import type {
   APIGatewayProxyEventV2,
   APIGatewayProxyStructuredResultV2,
@@ -26,6 +30,30 @@ import {
 export interface PaymentsHandlerOverrides {
   tokenVerifier?: CognitoTokenVerifier;
   service?: PaymentsService;
+}
+
+let cachedRazorpaySecret: { arn: string; value: string } | undefined;
+
+async function resolveRazorpayKeySecret(
+  region: string,
+  secretArn?: string,
+  fallbackEnvSecret?: string,
+): Promise<string | undefined> {
+  if (secretArn) {
+    if (cachedRazorpaySecret?.arn === secretArn) {
+      return cachedRazorpaySecret.value;
+    }
+    const smClient = new SecretsManagerClient({ region });
+    const res = await smClient.send(
+      new GetSecretValueCommand({ SecretId: secretArn }),
+    );
+    const val = res.SecretString?.trim();
+    if (val) {
+      cachedRazorpaySecret = { arn: secretArn, value: val };
+      return val;
+    }
+  }
+  return fallbackEnvSecret;
 }
 
 function getRawBody(event: APIGatewayProxyEventV2): string {
@@ -76,11 +104,18 @@ export async function handler(
     }
 
     const { docClient } = createDynamoDbClients(env.AWS_REGION);
+    const razorpayKeySecret = overrides?.service
+      ? env.RAZORPAY_KEY_SECRET
+      : await resolveRazorpayKeySecret(
+          env.AWS_REGION,
+          env.RAZORPAY_KEY_SECRET_ARN,
+          env.RAZORPAY_KEY_SECRET,
+        );
     const razorpayClient =
-      env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
+      env.RAZORPAY_KEY_ID && razorpayKeySecret
         ? createRazorpayClient({
             keyId: env.RAZORPAY_KEY_ID,
-            keySecret: env.RAZORPAY_KEY_SECRET,
+            keySecret: razorpayKeySecret,
           })
         : undefined;
 
@@ -92,7 +127,7 @@ export async function handler(
         cursorSecret: env.CURSOR_HMAC_SECRET,
         razorpayClient,
         razorpayKeyId: env.RAZORPAY_KEY_ID,
-        razorpayKeySecret: env.RAZORPAY_KEY_SECRET,
+        razorpayKeySecret,
         razorpayWebhookSecret: env.RAZORPAY_WEBHOOK_SECRET,
       });
 

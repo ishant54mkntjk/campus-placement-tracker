@@ -46,6 +46,7 @@ export const backendEnvSchema = z.object({
   WEBSOCKET_MANAGEMENT_ENDPOINT: optionalNonEmptyString,
   RAZORPAY_KEY_ID: optionalNonEmptyString,
   RAZORPAY_KEY_SECRET: optionalNonEmptyString,
+  RAZORPAY_KEY_SECRET_ARN: optionalNonEmptyString,
   RAZORPAY_WEBHOOK_SECRET: optionalNonEmptyString,
 });
 
