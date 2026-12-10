@@ -98,6 +98,8 @@ export function FileUploadPanel({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<UploadItem | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -215,15 +217,25 @@ export function FileUploadPanel({
     }
   }
 
-  async function handleDelete(uploadId: string) {
+  async function handleConfirmDelete() {
+    if (!pendingDelete || deletingId) return;
+    setDeletingId(pendingDelete.uploadId);
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
-      await deleteUpload(uploadId);
-      setItems((prev) => prev.filter((item) => item.uploadId !== uploadId));
+      await deleteUpload(pendingDelete.uploadId);
+      setItems((prev) =>
+        prev.filter((item) => item.uploadId !== pendingDelete.uploadId),
+      );
+      setStatusMsg(`Deleted ${pendingDelete.fileName}.`);
+      setPendingDelete(null);
     } catch (err) {
+      setPendingDelete(null);
       setErrorMsg(
         err instanceof ApiClientError ? err.message : 'Delete failed.',
       );
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -299,16 +311,59 @@ export function FileUploadPanel({
                 ) : null}
                 <button
                   type="button"
-                  onClick={() => void handleDelete(item.uploadId)}
-                  className="rounded bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700"
+                  disabled={deletingId === item.uploadId}
+                  onClick={() => setPendingDelete(item)}
+                  className="rounded bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                 >
-                  Delete
+                  {deletingId === item.uploadId ? 'Deleting...' : 'Delete'}
                 </button>
               </div>
             </div>
           ))
         )}
       </div>
+
+      {pendingDelete ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-upload-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h3
+              id="delete-upload-dialog-title"
+              className="text-base font-semibold text-slate-900"
+            >
+              Delete Document
+            </h3>
+            <p className="text-sm text-slate-600">
+              Delete <strong>{pendingDelete.fileName}</strong>? This removes the
+              file from private storage and cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingId === pendingDelete.uploadId}
+                onClick={() => setPendingDelete(null)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingId === pendingDelete.uploadId}
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingId === pendingDelete.uploadId
+                  ? 'Deleting...'
+                  : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

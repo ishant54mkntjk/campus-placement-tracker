@@ -5,7 +5,13 @@ import { useState } from 'react';
 import { ApiClientError, logoutSession } from '@/features/auth/api';
 import { updateMyProfile, type ManagedUser } from '../api';
 
-export function ProfileCard({ initialUser }: { initialUser: ManagedUser }) {
+export function ProfileCard({
+  initialUser,
+  onProfileUpdated,
+}: {
+  initialUser: ManagedUser;
+  onProfileUpdated?: (user: ManagedUser) => void;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<ManagedUser>(initialUser);
   const [fullName, setFullName] = useState(initialUser.fullName);
@@ -40,6 +46,7 @@ export function ProfileCard({ initialUser }: { initialUser: ManagedUser }) {
           : {}),
       });
       setUser(res.user);
+      onProfileUpdated?.(res.user);
       setMessage('Profile updated successfully.');
     } catch (err) {
       setErrorMsg(
