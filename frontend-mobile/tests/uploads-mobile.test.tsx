@@ -57,10 +57,15 @@ describe('MobileUploadsCard', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('cv.pdf (COMPLETED)')).toBeTruthy();
+      expect(screen.getByText('cv.pdf')).toBeTruthy();
+      expect(screen.getByText('COMPLETED')).toBeTruthy();
     });
 
     fireEvent.press(screen.getByText('Delete'));
+    await waitFor(() => {
+      expect(screen.getByText('Confirm Delete')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText('Confirm Delete'));
 
     await waitFor(() => {
       expect(screen.getByText('No uploaded files yet.')).toBeTruthy();

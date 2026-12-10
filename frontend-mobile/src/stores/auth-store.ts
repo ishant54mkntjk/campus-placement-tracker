@@ -20,6 +20,7 @@ interface AuthState {
     tokens: MobileSessionTokens,
     user: MobileAuthUser,
   ) => Promise<void>;
+  setUser: (user: MobileAuthUser) => void;
   signOut: () => Promise<void>;
 }
 
@@ -48,6 +49,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     await saveMobileSessionTokens(tokens);
     await saveCachedUser(user).catch(() => {});
     set({ user, status: 'authenticated' });
+  },
+
+  setUser: (user) => {
+    set({ user });
   },
 
   signOut: async () => {

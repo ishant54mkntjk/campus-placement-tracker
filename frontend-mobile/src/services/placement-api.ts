@@ -1,16 +1,33 @@
-import { MobileApiError } from '@/services/auth-api';
-import { loadMobileSessionTokens } from '@/services/secure-session';
-import { parseMobileEnv } from '@/utils/env';
+import { callAuthedMobileApi } from './api-client';
+
+export type MobileDriveStatus =
+  'DRAFT' | 'OPEN' | 'CLOSED' | 'COMPLETED' | 'CANCELLED';
+
+export type MobileApplicationStatus =
+  | 'APPLIED'
+  | 'SHORTLISTED'
+  | 'INTERVIEW_SCHEDULED'
+  | 'SELECTED'
+  | 'REJECTED'
+  | 'OFFER_ISSUED'
+  | 'WITHDRAWN';
 
 export interface MobileDriveItem {
   driveId: string;
+  institutionId?: string;
   title: string;
   companyName: string;
+  description?: string;
   jobRole: string;
   location: string;
   packageLpa: number;
   minCgpa: number;
-  status: 'DRAFT' | 'OPEN' | 'CLOSED' | 'COMPLETED' | 'CANCELLED';
+  allowedBranches?: string[];
+  graduationYears?: number[];
+  driveDate?: string;
+  applicationDeadline?: string;
+  participationFeeInr?: number;
+  status: MobileDriveStatus;
   hasApplied?: boolean;
   eligibility?: {
     eligible: boolean;
@@ -23,16 +40,13 @@ export interface MobileApplicationItem {
   driveId: string;
   driveTitle: string;
   companyName: string;
+  studentId?: string;
   studentName: string;
   studentEmail: string;
-  status:
-    | 'APPLIED'
-    | 'SHORTLISTED'
-    | 'INTERVIEW_SCHEDULED'
-    | 'SELECTED'
-    | 'REJECTED'
-    | 'OFFER_ISSUED'
-    | 'WITHDRAWN';
+  studentBranch?: string;
+  studentCgpa?: number;
+  status: MobileApplicationStatus;
+  createdAt?: string;
 }
 
 export interface MobileOfferItem {
@@ -45,53 +59,15 @@ export interface MobileOfferItem {
   status: 'ISSUED' | 'ACCEPTED' | 'DECLINED' | 'REVOKED';
 }
 
-function getApiBaseUrl(): string {
-  const env = parseMobileEnv();
-  if (!env.EXPO_PUBLIC_API_BASE_URL) {
-    throw new Error('EXPO_PUBLIC_API_BASE_URL is not configured');
-  }
-  return env.EXPO_PUBLIC_API_BASE_URL.replace(/\/+$/, '');
-}
-
-async function callAuthedPlacementApi<T>(
+function callAuthedPlacementApi<T>(
   path: string,
   options: {
-    method: 'GET' | 'POST' | 'PATCH';
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
     body?: unknown;
     idempotencyKey?: string;
   },
 ): Promise<T> {
-  const tokens = await loadMobileSessionTokens();
-  if (!tokens?.accessToken) {
-    throw new MobileApiError(401, 'UNAUTHORIZED', 'Not authenticated');
-  }
-
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    Authorization: `Bearer ${tokens.accessToken}`,
-  };
-  if (options.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (options.idempotencyKey) {
-    headers['Idempotency-Key'] = options.idempotencyKey;
-  }
-
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    method: options.method,
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
-
-  const json = (await res.json()) as Record<string, unknown>;
-  if (!res.ok) {
-    throw new MobileApiError(
-      res.status,
-      typeof json.code === 'string' ? json.code : 'REQUEST_FAILED',
-      typeof json.message === 'string' ? json.message : 'Request failed',
-    );
-  }
-  return json as T;
+  return callAuthedMobileApi<T>(path, options);
 }
 
 export function fetchMobileDrives() {
@@ -157,6 +133,80 @@ export function updateMobileApplicationStatus(
     `/v1/applications/${encodeURIComponent(applicationId)}/status`,
     { method: 'PATCH', body: { status } },
   );
+}
+
+export function createMobileDrive(input: {
+  title: string;
+  companyName: string;
+  description: string;
+  jobRole: string;
+  location: string;
+  packageLpa: number;
+  minCgpa: number;
+  allowedBranches: string[];
+  graduationYears: number[];
+  driveDate: string;
+  applicationDeadline: string;
+}) {
+  return callAuthedPlacementApi<{ drive: MobileDriveItem }>('/v1/drives', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function assignMobileDriveRecruiters(
+  driveId: string,
+  recruiterIds: string[],
+) {
+  return callAuthedPlacementApi<{ assigned: string[]; driveId: string }>(
+    `/v1/drives/${encodeURIComponent(driveId)}/recruiters`,
+    { method: 'POST', body: { recruiterIds } },
+  );
+}
+
+export function deleteMobileDrive(driveId: string) {
+  return callAuthedPlacementApi<{
+    action: 'DELETED' | 'ARCHIVED';
+    driveId: string;
+    drive?: MobileDriveItem;
+  }>(`/v1/drives/${encodeURIComponent(driveId)}`, { method: 'DELETE' });
+}
+
+export function scheduleMobileInterview(
+  applicationId: string,
+  input: {
+    roundNumber: number;
+    roundName: string;
+    scheduledAt: string;
+    mode: 'ONLINE' | 'OFFLINE';
+    locationOrLink: string;
+  },
+) {
+  return callAuthedPlacementApi<{
+    interview: Record<string, unknown>;
+    application: MobileApplicationItem;
+  }>(`/v1/applications/${encodeURIComponent(applicationId)}/interviews`, {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function issueMobileOffer(
+  applicationId: string,
+  input: {
+    roleTitle: string;
+    ctcLpa: number;
+    joiningDate: string;
+    notes?: string;
+  },
+) {
+  return callAuthedPlacementApi<{
+    offer: MobileOfferItem;
+    application: MobileApplicationItem;
+  }>(`/v1/applications/${encodeURIComponent(applicationId)}/offer`, {
+    method: 'POST',
+    body: input,
+  });
 }
 
 export function fetchMobileMyOffers() {
