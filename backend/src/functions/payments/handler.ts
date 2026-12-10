@@ -147,6 +147,15 @@ export async function handler(
       return successResponse(200, res);
     }
 
+    if (method === 'POST' && normalizedPath === '/v1/payments/fail') {
+      const res = await service.failClientPayment(
+        auth.actor,
+        parseJsonBody(event),
+        requestId,
+      );
+      return successResponse(200, res);
+    }
+
     if (method === 'GET' && normalizedPath === '/v1/payments') {
       const res = await service.listPayments(
         auth.actor,

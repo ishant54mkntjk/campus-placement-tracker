@@ -72,6 +72,18 @@ test.describe('Production Live E2E Verification', () => {
     });
     expect(webhookRes.status()).toBe(401);
 
+    for (const payEndpoint of [
+      '/v1/payments/orders',
+      '/v1/payments/verify',
+      '/v1/payments/fail',
+      '/v1/payments/pay_1/refund',
+    ]) {
+      const payRes = await request.post(`${API_BASE}${payEndpoint}`, {
+        data: {},
+      });
+      expect(payRes.status()).toBe(401);
+    }
+
     // 4. Live Next.js BFF proxy rejects unauthenticated requests (401)
     const bffRes = await request.get('/api/proxy/v1/drives');
     expect(bffRes.status()).toBe(401);

@@ -1239,6 +1239,14 @@
               "Method": "POST"
             }
           },
+          "PaymentsFail": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/payments/fail",
+              "Method": "POST"
+            }
+          },
           "PaymentsList": {
             "Type": "HttpApi",
             "Properties": {

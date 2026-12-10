@@ -1,19 +1,26 @@
 import { ApiClientError } from '@/features/auth/api';
 
-export type PaymentStatus = 'PENDING' | 'SUCCESSFUL' | 'FAILED' | 'REFUNDED';
+export type PaymentStatus =
+  'PENDING' | 'SUCCEEDED' | 'SUCCESSFUL' | 'FAILED' | 'REFUNDED';
 
 export interface PaymentItem {
   paymentId: string;
   institutionId: string;
   driveId: string;
+  driveTitle?: string;
+  recruiterId?: string;
   recruiterUserId: string;
+  recruiterEmail?: string;
+  amountPaise?: number;
   amountInr: number;
   currency: 'INR';
   status: PaymentStatus;
   razorpayOrderId: string;
   razorpayPaymentId?: string;
+  refundId?: string;
   refundReason?: string;
   refundedByUserId?: string;
+  failureReason?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,6 +68,21 @@ export async function verifyPayment(input: {
   razorpaySignature: string;
 }) {
   const res = await fetch('/api/proxy/v1/payments/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(input),
+  });
+  return parseProxyJson<{ payment: PaymentItem }>(res);
+}
+
+export async function failPayment(input: {
+  paymentId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  reason: string;
+}) {
+  const res = await fetch('/api/proxy/v1/payments/fail', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     credentials: 'same-origin',

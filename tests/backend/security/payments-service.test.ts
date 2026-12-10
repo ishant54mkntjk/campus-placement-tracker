@@ -3,6 +3,7 @@ import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
+  QueryCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
@@ -409,5 +410,198 @@ describe('Razorpay Test-Mode Payments API & Security', () => {
     };
     expect(body.payment.status).toBe('REFUNDED');
     expect(body.payment.refundId).toBe('rfnd_test1');
+  });
+
+  it('handles failClientPayment, prevents overwriting SUCCEEDED, processes refund webhooks, and rejects duplicate refunds', async () => {
+    // 1. Recruiter marks PENDING payment as FAILED
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'rec_1',
+          institutionId: 'inst_mit',
+          email: 'rec@acme.com',
+          role: 'RECRUITER',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          paymentId: 'pay_1',
+          driveId: 'drv_1',
+          driveTitle: 'Acme Drive',
+          recruiterId: 'rec_1',
+          recruiterEmail: 'rec@acme.com',
+          amountPaise: 500000,
+          currency: 'INR',
+          razorpayOrderId: 'order_test_1',
+          status: 'PENDING',
+          version: 1,
+        },
+      });
+    ddbMock.on(TransactWriteCommand).resolves({});
+
+    const failRes = await handler(
+      makeEvent('POST', '/v1/payments/fail', {
+        paymentId: 'pay_1',
+        razorpayOrderId: 'order_test_1',
+        reason: 'Card declined in test mode',
+      }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'rec_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(failRes.statusCode).toBe(200);
+    expect(
+      (
+        JSON.parse(failRes.body ?? '{}') as {
+          payment: { status: string; amountInr: number };
+        }
+      ).payment,
+    ).toMatchObject({ status: 'FAILED', amountInr: 5000 });
+
+    // 2. Cannot overwrite SUCCEEDED payment with FAILED (409)
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'rec_1',
+          institutionId: 'inst_mit',
+          email: 'rec@acme.com',
+          role: 'RECRUITER',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          paymentId: 'pay_1',
+          driveId: 'drv_1',
+          recruiterId: 'rec_1',
+          razorpayOrderId: 'order_test_1',
+          status: 'SUCCEEDED',
+          version: 2,
+        },
+      });
+    const overwriteRes = await handler(
+      makeEvent('POST', '/v1/payments/fail', {
+        paymentId: 'pay_1',
+        razorpayOrderId: 'order_test_1',
+        reason: 'Late failure',
+      }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'rec_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(overwriteRes.statusCode).toBe(409);
+
+    // 3. Duplicate refund on REFUNDED payment returns 409
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'tpo_1',
+          institutionId: 'inst_mit',
+          email: 'tpo@mit.edu',
+          role: 'TPO_ADMIN',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          paymentId: 'pay_1',
+          driveId: 'drv_1',
+          recruiterId: 'rec_1',
+          razorpayOrderId: 'order_test_1',
+          razorpayPaymentId: 'pay_rp_1',
+          status: 'REFUNDED',
+          version: 3,
+        },
+      });
+    const dupRefund = await handler(
+      makeEvent('POST', '/v1/payments/pay_1/refund', {
+        reason: 'Duplicate refund attempt',
+      }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(dupRefund.statusCode).toBe(409);
+
+    // 4. Valid refund.processed webhook updates SUCCEEDED -> REFUNDED
+    ddbMock.reset();
+    ddbMock.on(PutCommand).resolves({});
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: { institutionId: 'inst_mit', paymentId: 'pay_1' },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          paymentId: 'pay_1',
+          driveId: 'drv_1',
+          driveTitle: 'Acme Drive',
+          recruiterId: 'rec_1',
+          amountPaise: 250000,
+          razorpayOrderId: 'order_test_1',
+          razorpayPaymentId: 'pay_rp_1',
+          status: 'SUCCEEDED',
+          version: 2,
+        },
+      });
+    ddbMock.on(TransactWriteCommand).resolves({});
+    ddbMock.on(UpdateCommand).resolves({});
+
+    const refundPayload = JSON.stringify({
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_webhook_1',
+            payment_id: 'pay_rp_1',
+            notes: { order_id: 'order_test_1', reason: 'Drive cancelled' },
+          },
+        },
+      },
+    });
+    const refundSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
+      .update(refundPayload)
+      .digest('hex');
+
+    const webhookRefundRes = await handler({
+      ...makeEvent('POST', '/v1/payments/webhook'),
+      body: refundPayload,
+      headers: { 'x-razorpay-signature': refundSig },
+    });
+    expect(webhookRefundRes.statusCode).toBe(200);
+    expect(
+      (JSON.parse(webhookRefundRes.body ?? '{}') as { processed: boolean })
+        .processed,
+    ).toBe(true);
   });
 });

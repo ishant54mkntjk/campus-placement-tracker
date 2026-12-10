@@ -29,6 +29,24 @@ export const verifyPaymentSchema = z
   })
   .strict();
 
+export const failPaymentSchema = z
+  .object({
+    paymentId: z
+      .string()
+      .trim()
+      .regex(SAFE_KEY_ID_PATTERN, 'Invalid paymentId'),
+    razorpayOrderId: z.string().trim().min(5).max(100),
+    razorpayPaymentId: z.string().trim().min(5).max(100).optional(),
+    reason: z
+      .string()
+      .trim()
+      .min(2)
+      .max(250)
+      .regex(SAFE_TEXT_PATTERN, 'Reason contains unsupported characters')
+      .default('Payment failed or cancelled by recruiter'),
+  })
+  .strict();
+
 export const refundPaymentSchema = z
   .object({
     reason: z

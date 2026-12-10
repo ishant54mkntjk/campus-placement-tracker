@@ -11,6 +11,7 @@ import {
   requireRole,
   type AuthActor,
 } from '../middleware/auth-context.js';
+import { writeAuditLog } from '../repositories/audit-repository.js';
 import {
   beginIdempotentOperation,
   completeIdempotentOperation,
@@ -37,10 +38,24 @@ import {
 } from '../shared/errors/app-error.js';
 import {
   createPaymentOrderSchema,
+  failPaymentSchema,
   listPaymentsQuerySchema,
   refundPaymentSchema,
   verifyPaymentSchema,
 } from '../validators/payments.js';
+
+export interface PublicPaymentSummary extends PaymentRecord {
+  amountInr: number;
+  recruiterUserId: string;
+}
+
+function toPublicPayment(record: PaymentRecord): PublicPaymentSummary {
+  return {
+    ...record,
+    amountInr: Math.round(record.amountPaise / 100),
+    recruiterUserId: record.recruiterId,
+  };
+}
 
 export interface PaymentsServiceDeps {
   docClient: DynamoDBDocumentClient;
@@ -180,7 +195,7 @@ export class PaymentsService {
     );
 
     const payload = {
-      payment,
+      payment: toPublicPayment(payment),
       razorpayOrder: {
         id: rpOrder.id,
         amount: rpOrder.amount,
@@ -243,7 +258,7 @@ export class PaymentsService {
     }
 
     if (existing.status === 'SUCCEEDED') {
-      return { payment: existing };
+      return { payment: toPublicPayment(existing) };
     }
 
     const updated = await transitionPaymentStatusWithAudit(
@@ -259,7 +274,58 @@ export class PaymentsService {
       },
     );
 
-    return { payment: updated };
+    return { payment: toPublicPayment(updated) };
+  }
+
+  public async failClientPayment(
+    actor: AuthActor,
+    rawBody: unknown,
+    requestId: string,
+  ) {
+    requireRole(actor, ['RECRUITER']);
+    const input = parseInput(failPaymentSchema, rawBody);
+
+    const existing = await getPaymentById(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      input.paymentId,
+    );
+    if (!existing) {
+      throw new NotFoundError('Payment record not found');
+    }
+    requireInstitutionScope(actor, existing.institutionId);
+    if (existing.recruiterId !== actor.userId) {
+      throw new ForbiddenError('Cannot update another recruiter payment');
+    }
+    if (existing.razorpayOrderId !== input.razorpayOrderId) {
+      throw new ForbiddenError('Order ID mismatch');
+    }
+
+    if (existing.status === 'SUCCEEDED' || existing.status === 'REFUNDED') {
+      throw new ConflictError(
+        `Cannot mark a ${existing.status} payment as failed`,
+      );
+    }
+    if (existing.status === 'FAILED') {
+      return { payment: toPublicPayment(existing) };
+    }
+
+    const updated = await transitionPaymentStatusWithAudit(
+      this.deps.docClient,
+      this.deps.tableName,
+      {
+        existing,
+        toStatus: 'FAILED',
+        actorId: actor.userId,
+        razorpayPaymentId: input.razorpayPaymentId,
+        failureReason: input.reason,
+        requestId,
+        nowIso: new Date().toISOString(),
+      },
+    );
+
+    return { payment: toPublicPayment(updated) };
   }
 
   public async handleWebhook(
@@ -290,6 +356,13 @@ export class PaymentsService {
             error_description?: string;
           };
         };
+        refund?: {
+          entity?: {
+            id?: string;
+            payment_id?: string;
+            notes?: { reason?: string; order_id?: string };
+          };
+        };
       };
     };
     try {
@@ -300,14 +373,15 @@ export class PaymentsService {
 
     const eventName = parsed.event ?? '';
     const entity = parsed.payload?.payment?.entity;
-    const orderId = entity?.order_id;
-    const rpPaymentId = entity?.id;
+    const refundEntity = parsed.payload?.refund?.entity;
+    const orderId = entity?.order_id ?? refundEntity?.notes?.order_id;
+    const rpPaymentId = entity?.id ?? refundEntity?.payment_id;
 
     if (!orderId) {
       return { processed: false, ignored: true };
     }
 
-    const idemKey = `${eventName}_${rpPaymentId ?? orderId}`;
+    const idemKey = `${eventName}_${refundEntity?.id ?? rpPaymentId ?? orderId}`;
     const requestHash = crypto
       .createHash('sha256')
       .update(rawBody)
@@ -364,6 +438,35 @@ export class PaymentsService {
           nowIso,
         },
       );
+    } else if (
+      (eventName === 'refund.processed' || eventName === 'refund.created') &&
+      payment.status === 'SUCCEEDED'
+    ) {
+      await transitionPaymentStatusWithAudit(
+        this.deps.docClient,
+        this.deps.tableName,
+        {
+          existing: payment,
+          toStatus: 'REFUNDED',
+          actorId: 'RAZORPAY_WEBHOOK',
+          refundId: refundEntity?.id,
+          refundReason:
+            refundEntity?.notes?.reason ?? 'Refunded via Razorpay webhook',
+          requestId,
+          nowIso,
+        },
+      );
+    } else if (eventName === 'refund.failed') {
+      await writeAuditLog(this.deps.docClient, this.deps.tableName, {
+        institutionId: payment.institutionId,
+        entityType: 'PAYMENT',
+        entityId: payment.paymentId,
+        actorId: 'RAZORPAY_WEBHOOK',
+        action: 'PAYMENT_REFUND_FAILED',
+        requestId,
+        summary: `Webhook refund.failed for payment ${payment.paymentId}`,
+        createdAtIso: nowIso,
+      });
     }
 
     await completeIdempotentOperation(
@@ -408,11 +511,29 @@ export class PaymentsService {
       );
     }
 
-    const refundRes = await rp.client.refundPayment({
-      razorpayPaymentId: existing.razorpayPaymentId,
-      amountPaise: existing.amountPaise,
-      notes: { reason: input.reason, refundedBy: actor.userId },
-    });
+    let refundRes;
+    try {
+      refundRes = await rp.client.refundPayment({
+        razorpayPaymentId: existing.razorpayPaymentId,
+        amountPaise: existing.amountPaise,
+        notes: {
+          reason: input.reason,
+          refundedBy: actor.userId,
+          order_id: existing.razorpayOrderId,
+        },
+      });
+    } catch (error) {
+      await writeAuditLog(this.deps.docClient, this.deps.tableName, {
+        institutionId: existing.institutionId,
+        entityType: 'PAYMENT',
+        entityId: existing.paymentId,
+        actorId: actor.userId,
+        action: 'PAYMENT_REFUND_FAILED',
+        requestId,
+        summary: `Razorpay refund failed for payment ${existing.paymentId}`,
+      });
+      throw error;
+    }
 
     const updated = await transitionPaymentStatusWithAudit(
       this.deps.docClient,
@@ -428,7 +549,7 @@ export class PaymentsService {
       },
     );
 
-    return { payment: updated };
+    return { payment: toPublicPayment(updated) };
   }
 
   public async listPayments(actor: AuthActor, rawQuery: unknown) {
@@ -436,7 +557,7 @@ export class PaymentsService {
     const query = parseInput(listPaymentsQuerySchema, rawQuery ?? {});
 
     if (actor.role === 'TPO_ADMIN') {
-      return listPaymentsByInstitution(
+      const res = await listPaymentsByInstitution(
         this.deps.docClient,
         this.deps.tableName,
         {
@@ -447,14 +568,26 @@ export class PaymentsService {
           cursorSecret: this.deps.cursorSecret,
         },
       );
+      return {
+        items: res.items.map(toPublicPayment),
+        ...(res.nextCursor ? { nextCursor: res.nextCursor } : {}),
+      };
     }
 
-    return listPaymentsByRecruiter(this.deps.docClient, this.deps.tableName, {
-      institutionId: actor.institutionId,
-      recruiterId: actor.userId,
-      limit: query.limit,
-      cursor: query.cursor,
-      cursorSecret: this.deps.cursorSecret,
-    });
+    const res = await listPaymentsByRecruiter(
+      this.deps.docClient,
+      this.deps.tableName,
+      {
+        institutionId: actor.institutionId,
+        recruiterId: actor.userId,
+        limit: query.limit,
+        cursor: query.cursor,
+        cursorSecret: this.deps.cursorSecret,
+      },
+    );
+    return {
+      items: res.items.map(toPublicPayment),
+      ...(res.nextCursor ? { nextCursor: res.nextCursor } : {}),
+    };
   }
 }
