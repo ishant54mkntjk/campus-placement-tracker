@@ -193,6 +193,14 @@ export async function handler(
         );
         return successResponse(200, res);
       }
+      if (method === 'DELETE') {
+        const res = await drivesService.deleteDrive(
+          auth.actor,
+          detailMatch[1],
+          requestId,
+        );
+        return successResponse(200, res);
+      }
     }
 
     throw new NotFoundError(

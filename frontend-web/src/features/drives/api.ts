@@ -126,6 +126,14 @@ export function updateDriveStatus(driveId: string, status: DriveStatus) {
   );
 }
 
+export function deleteDrive(driveId: string) {
+  return callProxy<{
+    deleted: boolean;
+    deletionMode: 'HARD_DELETE' | 'SOFT_DELETE';
+    driveId: string;
+  }>(`/v1/drives/${encodeURIComponent(driveId)}`, { method: 'DELETE' });
+}
+
 export function assignDriveRecruiters(driveId: string, recruiterIds: string[]) {
   return callProxy<{ recruiters: Array<{ recruiterId: string }> }>(
     `/v1/drives/${encodeURIComponent(driveId)}/recruiters`,

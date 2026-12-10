@@ -362,4 +362,161 @@ describe('TPO Drives API & RBAC enforcement', () => {
     expect(conflictStatusRes.statusCode).toBe(409);
     expect(conflictStatusRes.body).toContain('CONFLICT');
   });
+
+  it('hard-deletes CLOSED drive with no dependencies, soft-archives drive with applications/payments, blocks OPEN drive deletion, and enforces TPO_ADMIN role', async () => {
+    // 1. Non-TPO_ADMIN (STUDENT) gets 403
+    ddbMock.reset();
+    ddbMock.on(GetCommand).resolvesOnce({
+      Item: {
+        userId: 'stu_1',
+        institutionId: 'inst_mit',
+        email: 'stu@mit.edu',
+        role: 'STUDENT',
+        accountStatus: 'ACTIVE',
+        emailVerified: true,
+      },
+    });
+    const studentDeleteRes = await handler(
+      makeEvent('DELETE', '/v1/drives/drv_1'),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'stu_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(studentDeleteRes.statusCode).toBe(403);
+
+    // 2. OPEN drive deletion is blocked with 409
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'tpo_1',
+          institutionId: 'inst_mit',
+          email: 'tpo@mit.edu',
+          role: 'TPO_ADMIN',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          driveId: 'drv_open',
+          title: 'Open Drive',
+          status: 'OPEN',
+          version: 2,
+        },
+      });
+    const openDeleteRes = await handler(
+      makeEvent('DELETE', '/v1/drives/drv_open'),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(openDeleteRes.statusCode).toBe(409);
+
+    // 3. CLOSED drive with no applications or payments -> HARD_DELETE
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'tpo_1',
+          institutionId: 'inst_mit',
+          email: 'tpo@mit.edu',
+          role: 'TPO_ADMIN',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          driveId: 'drv_closed_clean',
+          title: 'Clean Closed Drive',
+          status: 'CLOSED',
+          version: 3,
+        },
+      })
+      .resolvesOnce({ Item: undefined }); // PAYMENT_GUARD absent
+    ddbMock
+      .on(QueryCommand)
+      .resolvesOnce({ Items: [] }) // APPLICANT#
+      .resolvesOnce({ Items: [] }) // APPS GSI2
+      .resolvesOnce({ Items: [] }); // listDriveRecruiters
+    ddbMock.on(TransactWriteCommand).resolves({});
+
+    const hardDeleteRes = await handler(
+      makeEvent('DELETE', '/v1/drives/drv_closed_clean'),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(hardDeleteRes.statusCode).toBe(200);
+    expect(
+      (JSON.parse(hardDeleteRes.body ?? '{}') as { deletionMode: string })
+        .deletionMode,
+    ).toBe('HARD_DELETE');
+
+    // 4. CLOSED drive with payment guard / applications -> SOFT_DELETE (archive)
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'tpo_1',
+          institutionId: 'inst_mit',
+          email: 'tpo@mit.edu',
+          role: 'TPO_ADMIN',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          driveId: 'drv_with_apps',
+          title: 'Busy Closed Drive',
+          status: 'CLOSED',
+          version: 3,
+        },
+      })
+      .resolvesOnce({
+        Item: { PK: 'INST#inst_mit#DRIVE#drv_with_apps', SK: 'PAYMENT_GUARD' },
+      });
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    ddbMock.on(TransactWriteCommand).resolves({});
+
+    const softDeleteRes = await handler(
+      makeEvent('DELETE', '/v1/drives/drv_with_apps'),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(softDeleteRes.statusCode).toBe(200);
+    expect(
+      (JSON.parse(softDeleteRes.body ?? '{}') as { deletionMode: string })
+        .deletionMode,
+    ).toBe('SOFT_DELETE');
+  });
 });

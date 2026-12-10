@@ -677,6 +677,14 @@
               "Method": "PATCH"
             }
           },
+          "DrivesDelete": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/drives/{driveId}",
+              "Method": "DELETE"
+            }
+          },
           "DrivesUpdateStatus": {
             "Type": "HttpApi",
             "Properties": {

@@ -27,6 +27,9 @@ export interface DriveRecord {
   driveDate: string;
   applicationDeadline: string;
   status: DriveStatus;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedBy?: string;
   createdBy: string;
   version: number;
   schemaVersion: number;

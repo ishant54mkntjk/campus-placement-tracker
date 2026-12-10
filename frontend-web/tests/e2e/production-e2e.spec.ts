@@ -76,6 +76,16 @@ test.describe('Production Live E2E Verification', () => {
     const bffRes = await request.get('/api/proxy/v1/drives');
     expect(bffRes.status()).toBe(401);
 
+    const bffDeleteRes = await request.delete(
+      '/api/proxy/v1/drives/drv_645fb7821c30',
+    );
+    expect(bffDeleteRes.status()).toBe(401);
+
+    const apiDeleteRes = await request.delete(
+      `${API_BASE}/v1/drives/drv_645fb7821c30`,
+    );
+    expect(apiDeleteRes.status()).toBe(401);
+
     // 5. Login form enforces unverified-user block + displays recovery CTA
     await page.goto('/login');
     await page

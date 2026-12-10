@@ -136,7 +136,9 @@ export async function listDrivesByInstitution(
       : undefined;
 
     return {
-      items: (res.Items as DriveRecord[] | undefined) ?? [],
+      items: ((res.Items as DriveRecord[] | undefined) ?? []).filter(
+        (d) => !d.isArchived,
+      ),
       ...(nextCursor ? { nextCursor } : {}),
     };
   }
@@ -186,7 +188,9 @@ export async function listDrivesByInstitution(
     : undefined;
 
   return {
-    items: (res.Items as DriveRecord[] | undefined) ?? [],
+    items: ((res.Items as DriveRecord[] | undefined) ?? []).filter(
+      (d) => !d.isArchived,
+    ),
     ...(nextCursor ? { nextCursor } : {}),
   };
 }
@@ -248,7 +252,7 @@ export async function listRecruiterAssignedDrives(
     }
     drives = assignments
       .map((a) => byDriveId.get(a.driveId))
-      .filter((d): d is DriveRecord => Boolean(d));
+      .filter((d): d is DriveRecord => Boolean(d && !d.isArchived));
   }
 
   const nextCursor = queryRes.LastEvaluatedKey
@@ -734,4 +738,189 @@ export async function unassignRecruiterFromDriveWithAudit(
       },
     },
   ]);
+}
+
+export async function hasDriveDependencies(
+  docClient: DynamoDBDocumentClient,
+  tableName: string,
+  institutionId: string,
+  driveId: string,
+): Promise<{ hasApplications: boolean; hasPayments: boolean }> {
+  const drivePk = driveKeys(institutionId, driveId).PK;
+  const [paymentGuardRes, applicantGuardRes, appsGsiRes] = await Promise.all([
+    docClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: drivePk, SK: 'PAYMENT_GUARD' },
+        ConsistentRead: true,
+      }),
+    ),
+    docClient.send(
+      new QueryCommand({
+        TableName: tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+        ExpressionAttributeValues: {
+          ':pk': drivePk,
+          ':skPrefix': 'APPLICANT#',
+        },
+        Limit: 1,
+      }),
+    ),
+    docClient.send(
+      new QueryCommand({
+        TableName: tableName,
+        IndexName: 'GSI2',
+        KeyConditionExpression: 'GSI2PK = :gsi2pk',
+        ExpressionAttributeValues: {
+          ':gsi2pk': `INST#${institutionId}#DRIVE#${driveId}#APPS`,
+        },
+        Limit: 1,
+      }),
+    ),
+  ]);
+
+  const hasPayments = Boolean(paymentGuardRes?.Item);
+  const hasApplications =
+    (applicantGuardRes?.Items?.length ?? 0) > 0 ||
+    (appsGsiRes?.Items?.length ?? 0) > 0;
+  return { hasApplications, hasPayments };
+}
+
+export async function hardDeleteDriveWithStatsAndAudit(
+  docClient: DynamoDBDocumentClient,
+  tableName: string,
+  input: {
+    existing: DriveRecord;
+    recruiters: DriveAssignmentRecord[];
+    actorId: string;
+    requestId: string;
+    nowIso: string;
+  },
+): Promise<void> {
+  const fromField = DRIVE_STATUS_TO_STAT_FIELD[input.existing.status];
+  const auditItem = buildAuditItem({
+    institutionId: input.existing.institutionId,
+    entityType: 'DRIVE',
+    entityId: input.existing.driveId,
+    actorId: input.actorId,
+    action: 'DRIVE_DELETED',
+    requestId: input.requestId,
+    summary: `Permanently deleted ${input.existing.status} drive "${input.existing.title}" (${input.existing.driveId})`,
+    createdAtIso: input.nowIso,
+  });
+
+  const txItems: TransactItem[] = [
+    {
+      Delete: {
+        TableName: tableName,
+        Key: driveKeys(input.existing.institutionId, input.existing.driveId),
+        ConditionExpression:
+          'attribute_exists(PK) AND #status <> :openStatus AND #version = :expectedVersion',
+        ExpressionAttributeNames: {
+          '#status': 'status',
+          '#version': 'version',
+        },
+        ExpressionAttributeValues: {
+          ':openStatus': 'OPEN',
+          ':expectedVersion': input.existing.version,
+        },
+      },
+    },
+    ...input.recruiters.map((rec) => ({
+      Delete: {
+        TableName: tableName,
+        Key: driveAssignmentKeys(
+          input.existing.institutionId,
+          input.existing.driveId,
+          rec.recruiterId,
+        ),
+      },
+    })),
+    {
+      Update: {
+        TableName: tableName,
+        Key: statsDrivesKeys(input.existing.institutionId),
+        UpdateExpression: 'SET updatedAt = :now ADD #fromField :dec',
+        ExpressionAttributeNames: {
+          '#fromField': fromField,
+        },
+        ExpressionAttributeValues: {
+          ':now': input.nowIso,
+          ':dec': -1,
+        },
+      },
+    },
+    {
+      Put: {
+        TableName: tableName,
+        Item: auditItem,
+        ConditionExpression: 'attribute_not_exists(PK)',
+      },
+    },
+  ];
+
+  await executeTransaction(docClient, txItems);
+}
+
+export async function archiveDriveWithAudit(
+  docClient: DynamoDBDocumentClient,
+  tableName: string,
+  input: {
+    existing: DriveRecord;
+    actorId: string;
+    requestId: string;
+    nowIso: string;
+  },
+): Promise<DriveRecord> {
+  const auditItem = buildAuditItem({
+    institutionId: input.existing.institutionId,
+    entityType: 'DRIVE',
+    entityId: input.existing.driveId,
+    actorId: input.actorId,
+    action: 'DRIVE_ARCHIVED',
+    requestId: input.requestId,
+    summary: `Archived drive "${input.existing.title}" (${input.existing.driveId}) to preserve application or payment history`,
+    createdAtIso: input.nowIso,
+  });
+
+  await executeTransaction(docClient, [
+    {
+      Update: {
+        TableName: tableName,
+        Key: driveKeys(input.existing.institutionId, input.existing.driveId),
+        UpdateExpression:
+          'SET isArchived = :true, archivedAt = :now, archivedBy = :actorId, updatedAt = :now, #version = #version + :one',
+        ConditionExpression:
+          'attribute_exists(PK) AND #status <> :openStatus AND attribute_not_exists(isArchived) AND #version = :expectedVersion',
+        ExpressionAttributeNames: {
+          '#status': 'status',
+          '#version': 'version',
+        },
+        ExpressionAttributeValues: {
+          ':true': true,
+          ':now': input.nowIso,
+          ':actorId': input.actorId,
+          ':openStatus': 'OPEN',
+          ':expectedVersion': input.existing.version,
+          ':one': 1,
+        },
+      },
+    },
+    {
+      Put: {
+        TableName: tableName,
+        Item: auditItem,
+        ConditionExpression: 'attribute_not_exists(PK)',
+      },
+    },
+  ]);
+
+  return {
+    ...input.existing,
+    isArchived: true,
+    archivedAt: input.nowIso,
+    archivedBy: input.actorId,
+    version: input.existing.version + 1,
+    updatedAt: input.nowIso,
+  };
 }

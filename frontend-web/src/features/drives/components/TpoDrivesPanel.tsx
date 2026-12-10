@@ -6,6 +6,7 @@ import { fetchUsersList, type ManagedUser } from '@/features/users/api';
 import {
   assignDriveRecruiters,
   createDrive,
+  deleteDrive,
   fetchDrives,
   updateDriveStatus,
   type DriveItem,
@@ -23,6 +24,9 @@ export function TpoDrivesPanel() {
     null,
   );
   const [assigningDriveId, setAssigningDriveId] = useState<string | null>(null);
+  const [pendingDeleteDrive, setPendingDeleteDrive] =
+    useState<DriveItem | null>(null);
+  const [deletingDriveId, setDeletingDriveId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [jobRole, setJobRole] = useState('');
@@ -160,6 +164,31 @@ export function TpoDrivesPanel() {
       );
     } finally {
       setAssigningDriveId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteDrive || deletingDriveId) return;
+    const target = pendingDeleteDrive;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setDeletingDriveId(target.driveId);
+    try {
+      const res = await deleteDrive(target.driveId);
+      setDrives((prev) => prev.filter((d) => d.driveId !== target.driveId));
+      setPendingDeleteDrive(null);
+      setStatusMsg(
+        res.deletionMode === 'SOFT_DELETE'
+          ? `Drive "${target.title}" archived because applications or payment records exist.`
+          : `Drive "${target.title}" deleted.`,
+      );
+    } catch (err) {
+      setPendingDeleteDrive(null);
+      setErrorMsg(
+        err instanceof ApiClientError ? err.message : 'Failed to delete drive.',
+      );
+    } finally {
+      setDeletingDriveId(null);
     }
   };
 
@@ -329,9 +358,64 @@ export function TpoDrivesPanel() {
                     ? 'Assigning...'
                     : 'Assign Recruiter'}
                 </button>
+                {d.status !== 'OPEN' && (
+                  <button
+                    type="button"
+                    disabled={deletingDriveId === d.driveId}
+                    onClick={() => setPendingDeleteDrive(d)}
+                    className="rounded bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    Delete Drive
+                  </button>
+                )}
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {pendingDeleteDrive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-drive-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-xl bg-white p-6 shadow-xl">
+            <h3
+              id="delete-drive-dialog-title"
+              className="text-base font-semibold text-slate-900"
+            >
+              Delete Drive: {pendingDeleteDrive.title}
+            </h3>
+            <p className="text-sm text-slate-600">
+              Are you sure you want to delete{' '}
+              <strong>{pendingDeleteDrive.title}</strong>? Drives with no
+              applications or payment records are permanently deleted. Drives
+              with existing applications or payment records are archived to
+              preserve historical records.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingDriveId === pendingDeleteDrive.driveId}
+                onClick={() => setPendingDeleteDrive(null)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingDriveId === pendingDeleteDrive.driveId}
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingDriveId === pendingDeleteDrive.driveId
+                  ? 'Deleting...'
+                  : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>

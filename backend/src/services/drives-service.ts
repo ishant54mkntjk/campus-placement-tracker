@@ -14,10 +14,13 @@ import {
 } from '../middleware/auth-context.js';
 import { getApplicantGuard } from '../repositories/application-repository.js';
 import {
+  archiveDriveWithAudit,
   assignRecruitersToDriveWithAudit,
   createDriveWithStatsAndAudit,
   getDriveById,
   getRecruiterAssignment,
+  hardDeleteDriveWithStatsAndAudit,
+  hasDriveDependencies,
   listDriveRecruiters,
   listDrivesByInstitution,
   listRecruiterAssignedDrives,
@@ -320,7 +323,7 @@ export class DrivesService {
     requireInstitutionScope(actor, drive.institutionId);
 
     if (actor.role === 'STUDENT') {
-      if (drive.status !== 'OPEN') {
+      if (drive.status !== 'OPEN' || drive.isArchived) {
         throw new ForbiddenError('Drive is not open for student access');
       }
       const hasApplied = await this.hasStudentApplied(
@@ -505,6 +508,83 @@ export class DrivesService {
     }
 
     return { drive: toDriveSummary(updated) };
+  }
+
+  public async deleteDrive(
+    actor: AuthActor,
+    driveId: string,
+    requestId: string,
+  ) {
+    requireRole(actor, ['TPO_ADMIN']);
+
+    const existing = await getDriveById(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      driveId,
+    );
+    if (!existing) {
+      throw new NotFoundError('Placement drive not found');
+    }
+    requireInstitutionScope(actor, existing.institutionId);
+
+    if (existing.isArchived) {
+      throw new ConflictError('Placement drive is already archived');
+    }
+    if (existing.status === 'OPEN') {
+      throw new ConflictError('Close an OPEN drive before deleting it');
+    }
+
+    const nowIso = new Date().toISOString();
+    const { hasApplications, hasPayments } = await hasDriveDependencies(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      driveId,
+    );
+
+    if (hasApplications || hasPayments) {
+      const archived = await archiveDriveWithAudit(
+        this.deps.docClient,
+        this.deps.tableName,
+        {
+          existing,
+          actorId: actor.userId,
+          requestId,
+          nowIso,
+        },
+      );
+      return {
+        deleted: true,
+        deletionMode: 'SOFT_DELETE' as const,
+        driveId,
+        drive: toDriveSummary(archived),
+      };
+    }
+
+    const recruiters = await listDriveRecruiters(
+      this.deps.docClient,
+      this.deps.tableName,
+      actor.institutionId,
+      driveId,
+    );
+    await hardDeleteDriveWithStatsAndAudit(
+      this.deps.docClient,
+      this.deps.tableName,
+      {
+        existing,
+        recruiters,
+        actorId: actor.userId,
+        requestId,
+        nowIso,
+      },
+    );
+
+    return {
+      deleted: true,
+      deletionMode: 'HARD_DELETE' as const,
+      driveId,
+    };
   }
 
   public async assignRecruiters(

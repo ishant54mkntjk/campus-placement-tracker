@@ -220,6 +220,16 @@ describe('Web Phase 5 Student & Recruiter Placement UI', () => {
             status: 200,
           });
         }
+        if (url === '/api/proxy/v1/drives/drv_99' && method === 'DELETE') {
+          return new Response(
+            JSON.stringify({
+              deleted: true,
+              deletionMode: 'HARD_DELETE',
+              driveId: 'drv_99',
+            }),
+            { status: 200 },
+          );
+        }
         if (
           url === '/api/proxy/v1/drives/drv_99/status' &&
           method === 'PATCH'
@@ -297,10 +307,29 @@ describe('Web Phase 5 Student & Recruiter Placement UI', () => {
         screen.getByRole('button', { name: 'Close Applications' }),
       ).toBeInTheDocument();
     });
+    expect(
+      screen.queryByRole('button', { name: 'Delete Drive' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close Applications' }));
     await waitFor(() => {
       expect(screen.getByText(/status updated to CLOSED/i)).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Drive' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Delete Drive: Acme SDE 2027/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Drive "Acme SDE 2027" deleted\./i),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText(/Acme SDE 2027 — Acme Corp/),
+    ).not.toBeInTheDocument();
   });
 });
