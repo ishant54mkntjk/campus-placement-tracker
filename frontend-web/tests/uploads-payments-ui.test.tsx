@@ -2,6 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsPanel } from '@/features/payments/components/PaymentsPanel';
 import {
+  computePaymentSummary,
+  getCompanyInitials,
+  shortenReference,
+} from '@/features/payments/utils';
+import {
   FileUploadPanel,
   normalizeUploadFilename,
 } from '@/features/uploads/components/FileUploadPanel';
@@ -660,9 +665,13 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
     render(<PaymentsPanel role="RECRUITER" />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Acme SDE 2027 — Acme Corp/)).toBeInTheDocument();
+      expect(screen.getByText('Acme SDE 2027')).toBeInTheDocument();
+      expect(screen.getByText('Acme Corp')).toBeInTheDocument();
     });
     expect(screen.queryByPlaceholderText('HMAC SHA-256 hex')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Test Payment Instructions/i }),
+    ).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Pay Now' }));
 
@@ -678,5 +687,291 @@ describe('Phase 7 Web Uploads and Payments UI', () => {
     expect(verifyCalled).toBe(true);
     expect(failCalled).toBe(false);
     delete window.Razorpay;
+  });
+
+  it('computes payment summary accurately excluding refunded payments from total paid', () => {
+    const summary = computePaymentSummary([
+      {
+        paymentId: 'p1',
+        institutionId: 'inst_1',
+        driveId: 'd1',
+        recruiterUserId: 'r1',
+        amountInr: 5000,
+        currency: 'INR',
+        status: 'SUCCEEDED',
+        razorpayOrderId: 'order_1',
+        createdAt: '2027-01-10T10:00:00Z',
+        updatedAt: '2027-01-10T10:01:00Z',
+      },
+      {
+        paymentId: 'p2',
+        institutionId: 'inst_1',
+        driveId: 'd2',
+        recruiterUserId: 'r1',
+        amountInr: 5000,
+        currency: 'INR',
+        status: 'SUCCESSFUL',
+        razorpayOrderId: 'order_2',
+        createdAt: '2027-01-11T10:00:00Z',
+        updatedAt: '2027-01-11T10:01:00Z',
+      },
+      {
+        paymentId: 'p3',
+        institutionId: 'inst_1',
+        driveId: 'd3',
+        recruiterUserId: 'r1',
+        amountInr: 5000,
+        currency: 'INR',
+        status: 'REFUNDED',
+        razorpayOrderId: 'order_3',
+        createdAt: '2027-01-12T10:00:00Z',
+        updatedAt: '2027-01-12T10:05:00Z',
+      },
+      {
+        paymentId: 'p4',
+        institutionId: 'inst_1',
+        driveId: 'd4',
+        recruiterUserId: 'r1',
+        amountInr: 5000,
+        currency: 'INR',
+        status: 'PENDING',
+        razorpayOrderId: 'order_4',
+        createdAt: '2027-01-13T10:00:00Z',
+        updatedAt: '2027-01-13T10:00:00Z',
+      },
+      {
+        paymentId: 'p5',
+        institutionId: 'inst_1',
+        driveId: 'd5',
+        recruiterUserId: 'r1',
+        amountInr: 5000,
+        currency: 'INR',
+        status: 'FAILED',
+        razorpayOrderId: 'order_5',
+        createdAt: '2027-01-14T10:00:00Z',
+        updatedAt: '2027-01-14T10:01:00Z',
+      },
+    ]);
+
+    expect(summary).toEqual({
+      totalPaidInr: 10000,
+      refundedInr: 5000,
+      succeededCount: 2,
+      pendingCount: 1,
+      failedCount: 1,
+      refundedCount: 1,
+      totalCount: 5,
+    });
+    expect(getCompanyInitials('Acme Technologies')).toBe('AT');
+    expect(shortenReference('order_1234567890abcdef')).toBe('order_12…abcdef');
+  });
+
+  it('renders status-specific drive actions, filters transactions, opens details drawer, and confirms pending cancel', async () => {
+    let cancelledPending = false;
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = init?.method ?? 'GET';
+        if (url === '/api/proxy/v1/drives' && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  driveId: 'drv_unpaid',
+                  title: 'Alpha Backend',
+                  companyName: 'Alpha Systems',
+                  participationFeeInr: 5000,
+                  status: 'OPEN',
+                },
+                {
+                  driveId: 'drv_failed',
+                  title: 'Beta Frontend',
+                  companyName: 'Beta Labs',
+                  participationFeeInr: 5000,
+                  status: 'OPEN',
+                },
+                {
+                  driveId: 'drv_pending',
+                  title: 'Gamma Cloud',
+                  companyName: 'Gamma Inc',
+                  participationFeeInr: 5000,
+                  status: 'OPEN',
+                },
+                {
+                  driveId: 'drv_paid',
+                  title: 'Delta Data',
+                  companyName: 'Delta AI',
+                  participationFeeInr: 5000,
+                  status: 'OPEN',
+                },
+                {
+                  driveId: 'drv_refunded',
+                  title: 'Epsilon Core',
+                  companyName: 'Epsilon Tech',
+                  participationFeeInr: 5000,
+                  status: 'CANCELLED',
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/proxy/v1/payments' && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  paymentId: 'pay_failed',
+                  institutionId: 'inst_default',
+                  driveId: 'drv_failed',
+                  driveTitle: 'Beta Frontend',
+                  recruiterUserId: 'rec_1',
+                  amountInr: 5000,
+                  currency: 'INR',
+                  status: 'FAILED',
+                  razorpayOrderId: 'order_failed_1234567890',
+                  failureReason: 'Card declined by issuer',
+                  createdAt: '2027-01-10T10:00:00Z',
+                  updatedAt: '2027-01-10T10:01:00Z',
+                },
+                {
+                  paymentId: 'pay_pending',
+                  institutionId: 'inst_default',
+                  driveId: 'drv_pending',
+                  driveTitle: 'Gamma Cloud',
+                  recruiterUserId: 'rec_1',
+                  amountInr: 5000,
+                  currency: 'INR',
+                  status: cancelledPending ? 'FAILED' : 'PENDING',
+                  razorpayOrderId: 'order_pending_1234567890',
+                  createdAt: '2027-01-11T10:00:00Z',
+                  updatedAt: '2027-01-11T10:00:00Z',
+                },
+                {
+                  paymentId: 'pay_paid',
+                  institutionId: 'inst_default',
+                  driveId: 'drv_paid',
+                  driveTitle: 'Delta Data',
+                  recruiterUserId: 'rec_1',
+                  amountInr: 5000,
+                  currency: 'INR',
+                  status: 'SUCCEEDED',
+                  razorpayOrderId: 'order_paid_1234567890',
+                  razorpayPaymentId: 'pay_rp_paid_1234567890',
+                  createdAt: '2027-01-12T10:00:00Z',
+                  updatedAt: '2027-01-12T10:02:00Z',
+                },
+                {
+                  paymentId: 'pay_refunded',
+                  institutionId: 'inst_default',
+                  driveId: 'drv_refunded',
+                  driveTitle: 'Epsilon Core',
+                  recruiterUserId: 'rec_1',
+                  amountInr: 5000,
+                  currency: 'INR',
+                  status: 'REFUNDED',
+                  razorpayOrderId: 'order_ref_1234567890',
+                  razorpayPaymentId: 'pay_rp_ref_1234567890',
+                  refundId: 'rfnd_test_998877',
+                  refundReason: 'Drive cancelled by TPO',
+                  createdAt: '2027-01-13T10:00:00Z',
+                  updatedAt: '2027-01-13T10:05:00Z',
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/proxy/v1/payments/fail' && method === 'POST') {
+          cancelledPending = true;
+          return new Response(
+            JSON.stringify({
+              payment: {
+                paymentId: 'pay_pending',
+                institutionId: 'inst_default',
+                driveId: 'drv_pending',
+                driveTitle: 'Gamma Cloud',
+                recruiterUserId: 'rec_1',
+                amountInr: 5000,
+                currency: 'INR',
+                status: 'FAILED',
+                razorpayOrderId: 'order_pending_1234567890',
+                failureReason: 'Cancelled abandoned pending checkout',
+                createdAt: '2027-01-11T10:00:00Z',
+                updatedAt: '2027-01-11T10:05:00Z',
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ message: 'Unexpected call' }), {
+          status: 500,
+        });
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<PaymentsPanel role="RECRUITER" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Alpha Backend')).toBeInTheDocument();
+    });
+
+    // Status-specific drive actions
+    expect(screen.getByRole('button', { name: 'Pay Now' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Retry Payment' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Cancel Pending Order' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Payment Verified')).toBeInTheDocument();
+    expect(screen.getByText('Refund Completed')).toBeInTheDocument();
+
+    // Collapsed instructions expand on click
+    const instrBtn = screen.getByRole('button', {
+      name: /Test Payment Instructions/i,
+    });
+    expect(instrBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(instrBtn);
+    expect(instrBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/4100 2800 0000 1007/)).toBeInTheDocument();
+
+    // Filter transactions by search & status
+    fireEvent.change(screen.getByLabelText('Search transactions'), {
+      target: { value: 'order_ref_1234567890' },
+    });
+    expect(
+      screen.getAllByRole('button', { name: 'View Details' }),
+    ).toHaveLength(1);
+
+    // Open transaction details drawer
+    fireEvent.click(screen.getByRole('button', { name: 'View Details' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('order_ref_1234567890')).toBeInTheDocument();
+    expect(screen.getByText('rfnd_test_998877')).toBeInTheDocument();
+    expect(screen.getByText('Drive cancelled by TPO')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close transaction details' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Clear filters
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+    expect(
+      screen.getAllByRole('button', { name: 'View Details' }),
+    ).toHaveLength(4);
+
+    // Cancel pending order confirmation dialog
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel Pending Order' }),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Cancel' }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Pending order order_pending_1234567890 cancelled/i),
+      ).toBeInTheDocument();
+    });
   });
 });
