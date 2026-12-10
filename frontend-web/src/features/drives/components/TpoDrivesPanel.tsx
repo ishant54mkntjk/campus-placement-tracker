@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiClientError } from '@/features/auth/api';
+import { fetchUsersList, type ManagedUser } from '@/features/users/api';
 import {
   assignDriveRecruiters,
   createDrive,
@@ -13,8 +14,15 @@ import {
 
 export function TpoDrivesPanel() {
   const [drives, setDrives] = useState<DriveItem[]>([]);
+  const [activeRecruiters, setActiveRecruiters] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [creatingDrive, setCreatingDrive] = useState(false);
+  const [busyStatusDriveId, setBusyStatusDriveId] = useState<string | null>(
+    null,
+  );
+  const [assigningDriveId, setAssigningDriveId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [jobRole, setJobRole] = useState('');
@@ -26,12 +34,21 @@ export function TpoDrivesPanel() {
     Record<string, string>
   >({});
 
+  const reloadDrives = useCallback(async () => {
+    const res = await fetchDrives();
+    setDrives(res.items);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    fetchDrives()
-      .then((res) => {
+    Promise.all([
+      fetchDrives(),
+      fetchUsersList({ role: 'RECRUITER', status: 'ACTIVE', limit: 50 }),
+    ])
+      .then(([drivesRes, recruitersRes]) => {
         if (!cancelled) {
-          setDrives(res.items);
+          setDrives(drivesRes.items);
+          setActiveRecruiters(recruitersRes.items);
           setErrorMsg(null);
         }
       })
@@ -54,19 +71,22 @@ export function TpoDrivesPanel() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingDrive) return;
     setErrorMsg(null);
+    setStatusMsg(null);
+    setCreatingDrive(true);
     try {
       const now = Date.now();
       const deadlineIso = new Date(now + 10 * 86400 * 1000).toISOString();
       const driveIso = new Date(now + 14 * 86400 * 1000).toISOString();
       const res = await createDrive({
-        title,
-        companyName,
-        description: `${companyName} campus recruitment drive for ${jobRole}.`,
-        jobRole,
-        location,
+        title: title.trim(),
+        companyName: companyName.trim(),
+        description: `${companyName.trim()} campus recruitment drive for ${jobRole.trim()}.`,
+        jobRole: jobRole.trim(),
+        location: location.trim(),
         packageLpa: Number(packageLpa),
-        minCgpa: Number(minCgpa),
+        minCgpa: Number(minCgpa || '0'),
         allowedBranches: branchesCsv
           .split(',')
           .map((s) => s.trim())
@@ -76,6 +96,7 @@ export function TpoDrivesPanel() {
         driveDate: driveIso,
       });
       setDrives((prev) => [res.drive, ...prev]);
+      setStatusMsg(`Draft drive "${res.drive.title}" created.`);
       setTitle('');
       setCompanyName('');
       setJobRole('');
@@ -84,31 +105,52 @@ export function TpoDrivesPanel() {
       setErrorMsg(
         err instanceof ApiClientError ? err.message : 'Failed to create drive.',
       );
+    } finally {
+      setCreatingDrive(false);
     }
   };
 
   const handleStatusChange = async (driveId: string, status: DriveStatus) => {
+    if (busyStatusDriveId === driveId) return;
     setErrorMsg(null);
+    setStatusMsg(null);
+    setBusyStatusDriveId(driveId);
     try {
       const res = await updateDriveStatus(driveId, status);
       setDrives((prev) =>
         prev.map((d) => (d.driveId === driveId ? res.drive : d)),
       );
+      setStatusMsg(
+        `Drive "${res.drive.title}" status updated to ${res.drive.status}.`,
+      );
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        await reloadDrives().catch(() => undefined);
+      }
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
           : 'Failed to update drive status.',
       );
+    } finally {
+      setBusyStatusDriveId(null);
     }
   };
 
   const handleAssignRecruiter = async (driveId: string) => {
     const recId = (recruiterIdInput[driveId] ?? '').trim();
-    if (!recId) return;
+    if (!recId || assigningDriveId === driveId) return;
     setErrorMsg(null);
+    setStatusMsg(null);
+    setAssigningDriveId(driveId);
     try {
       await assignDriveRecruiters(driveId, [recId]);
+      const matched = activeRecruiters.find((r) => r.userId === recId);
+      setStatusMsg(
+        matched
+          ? `Assigned ${matched.fullName} (${matched.email}) to drive.`
+          : 'Recruiter assigned to drive.',
+      );
       setRecruiterIdInput((prev) => ({ ...prev, [driveId]: '' }));
     } catch (err) {
       setErrorMsg(
@@ -116,6 +158,8 @@ export function TpoDrivesPanel() {
           ? err.message
           : 'Failed to assign recruiter.',
       );
+    } finally {
+      setAssigningDriveId(null);
     }
   };
 
@@ -126,8 +170,19 @@ export function TpoDrivesPanel() {
       </h2>
 
       {errorMsg && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {errorMsg}
+        </p>
+      )}
+      {statusMsg && (
+        <p
+          role="status"
+          className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700"
+        >
+          {statusMsg}
         </p>
       )}
 
@@ -188,9 +243,10 @@ export function TpoDrivesPanel() {
         />
         <button
           type="submit"
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          disabled={creatingDrive}
+          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
-          Create Draft Drive
+          {creatingDrive ? 'Creating...' : 'Create Draft Drive'}
         </button>
       </form>
 
@@ -220,8 +276,9 @@ export function TpoDrivesPanel() {
                 {d.status === 'DRAFT' && (
                   <button
                     type="button"
+                    disabled={busyStatusDriveId === d.driveId}
                     onClick={() => void handleStatusChange(d.driveId, 'OPEN')}
-                    className="rounded bg-emerald-600 px-3 py-1 text-xs font-semibold text-white"
+                    className="rounded bg-emerald-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     Publish (OPEN)
                   </button>
@@ -229,13 +286,15 @@ export function TpoDrivesPanel() {
                 {d.status === 'OPEN' && (
                   <button
                     type="button"
+                    disabled={busyStatusDriveId === d.driveId}
                     onClick={() => void handleStatusChange(d.driveId, 'CLOSED')}
-                    className="rounded bg-amber-600 px-3 py-1 text-xs font-semibold text-white"
+                    className="rounded bg-amber-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                   >
                     Close Applications
                   </button>
                 )}
-                <input
+                <select
+                  aria-label={`Select recruiter for ${d.title}`}
                   value={recruiterIdInput[d.driveId] ?? ''}
                   onChange={(e) =>
                     setRecruiterIdInput((prev) => ({
@@ -243,15 +302,32 @@ export function TpoDrivesPanel() {
                       [d.driveId]: e.target.value,
                     }))
                   }
-                  placeholder="Recruiter ID"
-                  className="w-32 rounded border border-slate-300 px-2 py-1 text-xs"
-                />
+                  disabled={activeRecruiters.length === 0}
+                  className="max-w-xs rounded border border-slate-300 px-2 py-1 text-xs"
+                >
+                  <option value="">
+                    {activeRecruiters.length === 0
+                      ? 'No active recruiters'
+                      : 'Select recruiter...'}
+                  </option>
+                  {activeRecruiters.map((rec) => (
+                    <option key={rec.userId} value={rec.userId}>
+                      {rec.fullName} ({rec.email})
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
+                  disabled={
+                    assigningDriveId === d.driveId ||
+                    !(recruiterIdInput[d.driveId] ?? '').trim()
+                  }
                   onClick={() => void handleAssignRecruiter(d.driveId)}
-                  className="rounded bg-slate-800 px-3 py-1 text-xs font-semibold text-white"
+                  className="rounded bg-slate-800 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                 >
-                  Assign Recruiter
+                  {assigningDriveId === d.driveId
+                    ? 'Assigning...'
+                    : 'Assign Recruiter'}
                 </button>
               </div>
             </div>

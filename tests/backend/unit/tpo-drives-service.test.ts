@@ -294,4 +294,72 @@ describe('TPO Drives API & RBAC enforcement', () => {
     );
     expect(forbiddenDetail.statusCode).toBe(403);
   });
+
+  it('rejects email-formatted recruiterIds (400) and invalid status transitions (409)', async () => {
+    ddbMock.on(GetCommand).resolves({
+      Item: {
+        userId: 'tpo_1',
+        institutionId: 'inst_mit',
+        email: 'tpo@mit.edu',
+        role: 'TPO_ADMIN',
+        accountStatus: 'ACTIVE',
+        emailVerified: true,
+      },
+    });
+
+    const badRecruiterRes = await handler(
+      makeEvent('POST', '/v1/drives/drv_1/recruiters', {
+        recruiterIds: ['ishant3010y@gmail.com'],
+      }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(badRecruiterRes.statusCode).toBe(400);
+    expect(badRecruiterRes.body).toContain('VALIDATION_ERROR');
+    expect(badRecruiterRes.body).toContain('recruiterIds.0');
+
+    ddbMock.reset();
+    ddbMock
+      .on(GetCommand)
+      .resolvesOnce({
+        Item: {
+          userId: 'tpo_1',
+          institutionId: 'inst_mit',
+          email: 'tpo@mit.edu',
+          role: 'TPO_ADMIN',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        },
+      })
+      .resolvesOnce({
+        Item: {
+          institutionId: 'inst_mit',
+          driveId: 'drv_1',
+          status: 'OPEN',
+          version: 2,
+          driveDate: '2027-02-20T09:00:00Z',
+          companyName: 'Acme Corp',
+        },
+      });
+
+    const conflictStatusRes = await handler(
+      makeEvent('PATCH', '/v1/drives/drv_1/status', { status: 'OPEN' }),
+      undefined,
+      {
+        tokenVerifier: {
+          async verifyAccessToken() {
+            return { sub: 'tpo_1', clientId: 'client-test', exp: 9999999999 };
+          },
+        },
+      },
+    );
+    expect(conflictStatusRes.statusCode).toBe(409);
+    expect(conflictStatusRes.body).toContain('CONFLICT');
+  });
 });

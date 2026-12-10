@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecruiterDrivesPanel } from '@/features/drives/components/RecruiterDrivesPanel';
 import { StudentDrivesPanel } from '@/features/drives/components/StudentDrivesPanel';
+import { TpoDrivesPanel } from '@/features/drives/components/TpoDrivesPanel';
 
 describe('Web Phase 5 Student & Recruiter Placement UI', () => {
   beforeEach(() => {
@@ -152,6 +153,154 @@ describe('Web Phase 5 Student & Recruiter Placement UI', () => {
       expect(
         screen.getByRole('button', { name: 'Schedule Round 1' }),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('loads active recruiters, creates draft drive, assigns by userId, and transitions DRAFT -> OPEN -> CLOSED on TpoDrivesPanel', async () => {
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = init?.method ?? 'GET';
+        if (url === '/api/proxy/v1/drives' && method === 'GET') {
+          return new Response(JSON.stringify({ items: [] }), { status: 200 });
+        }
+        if (
+          url.startsWith('/api/proxy/v1/users?role=RECRUITER&status=ACTIVE') &&
+          method === 'GET'
+        ) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  userId: 'rec_uuid_123',
+                  institutionId: 'inst_default',
+                  email: 'recruiter@acme.com',
+                  fullName: 'Riya HR',
+                  role: 'RECRUITER',
+                  accountStatus: 'ACTIVE',
+                  emailVerified: true,
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url === '/api/proxy/v1/drives' && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              drive: {
+                driveId: 'drv_99',
+                institutionId: 'inst_default',
+                title: 'Acme SDE 2027',
+                companyName: 'Acme Corp',
+                description: 'Acme Corp campus recruitment drive for SDE 1.',
+                jobRole: 'SDE 1',
+                location: 'Bengaluru',
+                packageLpa: 12,
+                minCgpa: 7,
+                allowedBranches: ['CSE', 'IT'],
+                graduationYears: [2027],
+                driveDate: '2027-03-01T09:00:00Z',
+                applicationDeadline: '2027-02-20T23:59:59Z',
+                status: 'DRAFT',
+              },
+            }),
+            { status: 201 },
+          );
+        }
+        if (
+          url === '/api/proxy/v1/drives/drv_99/recruiters' &&
+          method === 'POST'
+        ) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            recruiterIds: string[];
+          };
+          expect(parsed.recruiterIds).toEqual(['rec_uuid_123']);
+          return new Response(JSON.stringify({ recruiters: [] }), {
+            status: 200,
+          });
+        }
+        if (
+          url === '/api/proxy/v1/drives/drv_99/status' &&
+          method === 'PATCH'
+        ) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            status: string;
+          };
+          return new Response(
+            JSON.stringify({
+              drive: {
+                driveId: 'drv_99',
+                institutionId: 'inst_default',
+                title: 'Acme SDE 2027',
+                companyName: 'Acme Corp',
+                description: 'Acme Corp campus recruitment drive for SDE 1.',
+                jobRole: 'SDE 1',
+                location: 'Bengaluru',
+                packageLpa: 12,
+                minCgpa: 7,
+                allowedBranches: ['CSE', 'IT'],
+                graduationYears: [2027],
+                driveDate: '2027-03-01T09:00:00Z',
+                applicationDeadline: '2027-02-20T23:59:59Z',
+                status: parsed.status,
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ message: 'Unexpected call' }), {
+          status: 500,
+        });
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<TpoDrivesPanel />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/No placement drives created yet/i),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Drive title (e.g. Acme SDE 2027)'),
+      { target: { value: 'Acme SDE 2027' } },
+    );
+    fireEvent.change(screen.getByPlaceholderText('Company name'), {
+      target: { value: 'Acme Corp' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Job role'), {
+      target: { value: 'SDE 1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Location'), {
+      target: { value: 'Bengaluru' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Draft Drive' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Acme SDE 2027 — Acme Corp/)).toBeInTheDocument();
+    });
+
+    const select = screen.getByLabelText('Select recruiter for Acme SDE 2027');
+    fireEvent.change(select, { target: { value: 'rec_uuid_123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Assign Recruiter' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Assigned Riya HR/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish (OPEN)' }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Close Applications' }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Applications' }));
+    await waitFor(() => {
+      expect(screen.getByText(/status updated to CLOSED/i)).toBeInTheDocument();
     });
   });
 });

@@ -198,7 +198,12 @@ export function UserManagementPanel({
                   <td className="py-3 pr-4 font-medium text-slate-900">
                     {u.fullName}
                   </td>
-                  <td className="py-3 pr-4 text-slate-600">{u.email}</td>
+                  <td className="py-3 pr-4 text-slate-600">
+                    {u.email}
+                    <span className="block font-mono text-xs text-slate-400">
+                      {u.userId}
+                    </span>
+                  </td>
                   <td className="py-3 pr-4">{u.role}</td>
                   <td className="py-3 pr-4">{u.accountStatus}</td>
                   <td className="py-3">

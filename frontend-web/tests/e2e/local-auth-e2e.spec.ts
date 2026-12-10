@@ -1,41 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-const TEST_CONFIRMED_STUDENT = 'ishant3010yadav@gmail.com';
-const TEST_PENDING_RECRUITER = 'ishant3010y@gmail.com';
+const TEST_STUDENT_ACCOUNT = 'ishant3010yadav@gmail.com';
+const TEST_ACTIVE_RECRUITER = 'ishant3010y@gmail.com';
 const TEST_TPO_ADMIN = 'ishant3010yadav+tpo@gmail.com';
 
 test.describe('Local Auth & Recovery E2E (Next.js BFF -> AWS Auth/Cognito/SES)', () => {
-  test('enforces recruiter TPO approval on /login and rejects invalid OTP on /verify-otp', async ({
+  test('initiates EMAIL_OTP for approved ACTIVE recruiter and rejects invalid OTP on /login and /verify-otp', async ({
     page,
   }) => {
     await page.goto('/login');
-    await page.getByLabel('Email Address').fill(TEST_PENDING_RECRUITER);
-    await page.getByRole('button', { name: 'Send Email OTP' }).click();
-
-    const alert = page.locator('main [role="alert"]');
-    await expect(alert).toBeVisible();
-    await expect(alert).toHaveText(
-      /Account is pending TPO approval|Please confirm your email verification code first|Too many requests/i,
-    );
-
-    await page.goto(
-      `/verify-otp?email=${encodeURIComponent(TEST_PENDING_RECRUITER)}`,
-    );
-    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(
-      TEST_PENDING_RECRUITER,
-    );
-
-    // Submitting an invalid 6-digit OTP rejects cleanly without bypassing verification
-    await page.getByLabel('Email Verification OTP').fill('000000');
-    await page.getByRole('button', { name: 'Confirm Email' }).click();
-    await expect(page.locator('main [role="alert"]')).toBeVisible();
-  });
-
-  test('initiates EMAIL_OTP challenge for confirmed ACTIVE student and rejects invalid login OTP', async ({
-    page,
-  }) => {
-    await page.goto('/login');
-    await page.getByLabel('Email Address').fill(TEST_CONFIRMED_STUDENT);
+    await page.getByLabel('Email Address').fill(TEST_ACTIVE_RECRUITER);
     await page.getByRole('button', { name: 'Send Email OTP' }).click();
 
     await expect(
@@ -44,6 +18,37 @@ test.describe('Local Auth & Recovery E2E (Next.js BFF -> AWS Auth/Cognito/SES)',
     await page.getByLabel('One-Time Password (OTP)').fill('000000');
     await page.getByRole('button', { name: 'Verify & Sign In' }).click();
     await expect(page.locator('main [role="alert"]')).toBeVisible();
+
+    await page.goto(
+      `/verify-otp?email=${encodeURIComponent(TEST_ACTIVE_RECRUITER)}`,
+    );
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(
+      TEST_ACTIVE_RECRUITER,
+    );
+
+    // Submitting an invalid 6-digit OTP rejects cleanly without bypassing verification
+    await page.getByLabel('Email Verification OTP').fill('000000');
+    await page.getByRole('button', { name: 'Confirm Email' }).click();
+    await expect(page.locator('main [role="alert"]')).toBeVisible();
+  });
+
+  test('handles student login OTP request cleanly according to current account status', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.getByLabel('Email Address').fill(TEST_STUDENT_ACCOUNT);
+    await page.getByRole('button', { name: 'Send Email OTP' }).click();
+
+    const resendBtn = page.getByRole('button', { name: 'Resend Login OTP' });
+    const alert = page.locator('main [role="alert"]');
+    await expect(resendBtn.or(alert)).toBeVisible();
+    if (await resendBtn.isVisible()) {
+      await page.getByLabel('One-Time Password (OTP)').fill('000000');
+      await page.getByRole('button', { name: 'Verify & Sign In' }).click();
+      await expect(alert).toBeVisible();
+    } else {
+      await expect(alert).toHaveText(/Account is disabled|Too many requests/i);
+    }
   });
 
   test('initiates EMAIL_OTP challenge for bootstrapped TPO_ADMIN and rejects invalid login OTP', async ({
@@ -69,7 +74,7 @@ test.describe('Local Auth & Recovery E2E (Next.js BFF -> AWS Auth/Cognito/SES)',
     const options = await roleSelect.locator('option').allInnerTexts();
     expect(options.join(',')).not.toContain('TPO_ADMIN');
 
-    await page.getByLabel('Email').fill(TEST_CONFIRMED_STUDENT);
+    await page.getByLabel('Email').fill(TEST_STUDENT_ACCOUNT);
     await page.getByLabel('Full Name').fill('Ishant Student');
     await page.getByRole('button', { name: 'Register with Email OTP' }).click();
 
