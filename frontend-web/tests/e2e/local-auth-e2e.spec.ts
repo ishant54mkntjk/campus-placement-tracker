@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const TEST_CONFIRMED_STUDENT = 'ishant3010yadav@gmail.com';
 const TEST_PENDING_RECRUITER = 'ishant3010y@gmail.com';
+const TEST_TPO_ADMIN = 'ishant3010yadav+tpo@gmail.com';
 
 test.describe('Local Auth & Recovery E2E (Next.js BFF -> AWS Auth/Cognito/SES)', () => {
   test('enforces recruiter TPO approval on /login and rejects invalid OTP on /verify-otp', async ({
@@ -35,6 +36,21 @@ test.describe('Local Auth & Recovery E2E (Next.js BFF -> AWS Auth/Cognito/SES)',
   }) => {
     await page.goto('/login');
     await page.getByLabel('Email Address').fill(TEST_CONFIRMED_STUDENT);
+    await page.getByRole('button', { name: 'Send Email OTP' }).click();
+
+    await expect(
+      page.getByRole('button', { name: 'Resend Login OTP' }),
+    ).toBeVisible();
+    await page.getByLabel('One-Time Password (OTP)').fill('000000');
+    await page.getByRole('button', { name: 'Verify & Sign In' }).click();
+    await expect(page.locator('main [role="alert"]')).toBeVisible();
+  });
+
+  test('initiates EMAIL_OTP challenge for bootstrapped TPO_ADMIN and rejects invalid login OTP', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.getByLabel('Email Address').fill(TEST_TPO_ADMIN);
     await page.getByRole('button', { name: 'Send Email OTP' }).click();
 
     await expect(
