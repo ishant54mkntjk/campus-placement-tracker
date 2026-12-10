@@ -3,6 +3,7 @@ import {
   AdminCreateUserCommand,
   AdminDeleteUserCommand,
   AdminGetUserCommand,
+  AdminSetUserPasswordCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
   GetCommand,
@@ -89,6 +90,37 @@ describe('bootstrap-tpo-admin script', () => {
     expect(createCmd).toBeInstanceOf(AdminCreateUserCommand);
     expect(createCmd.input.MessageAction).toBe('SUPPRESS');
     expect(dynamoSend.mock.calls[1]?.[0]).toBeInstanceOf(TransactWriteCommand);
+  });
+
+  it('transitions FORCE_CHANGE_PASSWORD Cognito user to CONFIRMED via AdminSetUserPasswordCommand', async () => {
+    const config = validateBootstrapConfig(validEnv);
+    const cognitoSend = vi
+      .fn()
+      .mockRejectedValueOnce(makeUserNotFoundError())
+      .mockResolvedValueOnce({
+        User: {
+          UserStatus: 'FORCE_CHANGE_PASSWORD',
+          Attributes: [{ Name: 'sub', Value: 'sub_tpo_2' }],
+        },
+      })
+      .mockResolvedValueOnce({});
+    const dynamoSend = vi
+      .fn()
+      .mockResolvedValueOnce({ Item: undefined })
+      .mockResolvedValueOnce({});
+
+    const result = await bootstrapTpoAdmin({
+      config,
+      cognito: { send: cognitoSend },
+      docClient: { send: dynamoSend } as unknown as DynamoDBDocumentClient,
+    });
+
+    expect(result.status).toBe('BOOTSTRAPPED');
+    expect(cognitoSend).toHaveBeenCalledTimes(3);
+    const setPwdCmd = cognitoSend.mock
+      .calls[2]?.[0] as AdminSetUserPasswordCommand;
+    expect(setPwdCmd).toBeInstanceOf(AdminSetUserPasswordCommand);
+    expect(setPwdCmd.input.Permanent).toBe(true);
   });
 
   it('returns ALREADY_PROVISIONED on retry when matching Cognito and DynamoDB TPO_ADMIN exist', async () => {

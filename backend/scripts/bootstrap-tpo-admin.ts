@@ -4,6 +4,7 @@ import {
   AdminCreateUserCommand,
   AdminDeleteUserCommand,
   AdminGetUserCommand,
+  AdminSetUserPasswordCommand,
   type CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
@@ -223,6 +224,19 @@ export async function bootstrapTpoAdmin(deps: {
       // Preserve primary missing-sub error
     }
     throw new Error('Cognito AdminCreateUser did not return user sub');
+  }
+
+  // Transition FORCE_CHANGE_PASSWORD -> CONFIRMED so passwordless EMAIL_OTP USER_AUTH works immediately.
+  if (created.User?.UserStatus === 'FORCE_CHANGE_PASSWORD') {
+    const ephemeralPassword = `${crypto.randomBytes(24).toString('base64url')}Aa1!`;
+    await cognito.send(
+      new AdminSetUserPasswordCommand({
+        UserPoolId: config.userPoolId,
+        Username: config.email,
+        Password: ephemeralPassword,
+        Permanent: true,
+      }),
+    );
   }
 
   // 5. Create DynamoDB USER + EMAIL_LOCK + AUDIT transaction; compensate on failure
