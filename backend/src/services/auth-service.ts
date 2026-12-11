@@ -14,15 +14,18 @@ import {
   SignUpCommand,
   TooManyRequestsException,
   UserNotConfirmedException,
+  UserNotFoundException,
   UsernameExistsException,
   type CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
+import type { SESClient } from '@aws-sdk/client-ses';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { type ZodType } from 'zod';
 import {
   buildEmailOtpInitiateAuthInput,
   buildEmailOtpVerifyChallengeInput,
 } from '../integrations/cognito/client.js';
+import { checkSesRecipientDeliveryAllowed } from '../integrations/ses/client.js';
 import {
   authenticateRequest,
   type CognitoTokenVerifier,
@@ -38,6 +41,7 @@ import {
   type ExtendedUserProfileRecord,
 } from '../repositories/user-repository.js';
 import {
+  AppError,
   ConflictError,
   ForbiddenError,
   RateLimitError,
@@ -62,6 +66,7 @@ export interface AuthServiceDeps {
   clientId: string;
   tokenVerifier: CognitoTokenVerifier;
   userPoolId?: string;
+  sesClient?: SESClient;
   logger?: Logger;
 }
 
@@ -160,6 +165,24 @@ export class AuthService {
     this.deps = deps;
   }
 
+  private async assertSesDeliveryAllowed(emailLower: string): Promise<void> {
+    if (!this.deps.sesClient) {
+      return;
+    }
+    const check = await checkSesRecipientDeliveryAllowed(
+      this.deps.sesClient,
+      emailLower,
+      this.deps.logger,
+    );
+    if (!check.allowed) {
+      throw new AppError(
+        503,
+        'EMAIL_DELIVERY_RESTRICTED',
+        'Email delivery is currently restricted by Amazon SES Sandbox mode. Verify this recipient email in Amazon SES or wait for AWS SES production access approval.',
+      );
+    }
+  }
+
   public async register(rawInput: unknown, requestId: string) {
     const input = parseInput(registerSchema, rawInput);
     const emailLower = normalizeEmail(input.email);
@@ -179,6 +202,8 @@ export class AuthService {
     if (existingLock) {
       throw new ConflictError('An account with this email already exists');
     }
+
+    await this.assertSesDeliveryAllowed(emailLower);
 
     let userSub: string | undefined;
     try {
@@ -324,6 +349,8 @@ export class AuthService {
       windowSeconds: 600,
     });
 
+    await this.assertSesDeliveryAllowed(emailLower);
+
     try {
       await this.deps.cognitoClient.send(
         new ResendConfirmationCodeCommand({
@@ -332,6 +359,15 @@ export class AuthService {
         }),
       );
     } catch (error) {
+      const alreadyConfirmed =
+        error instanceof InvalidParameterException &&
+        /already confirmed/i.test(error.message ?? '');
+      if (error instanceof UserNotFoundException || alreadyConfirmed) {
+        return {
+          message:
+            'If an unconfirmed account exists, a new verification code has been sent.',
+        };
+      }
       throw mapCognitoAuthError(error);
     }
 
@@ -375,6 +411,8 @@ export class AuthService {
           : 'Account is disabled',
       );
     }
+
+    await this.assertSesDeliveryAllowed(emailLower);
 
     let authRes;
     try {

@@ -437,6 +437,15 @@
                 "Resource": {
                   "Fn::GetAtt": ["CampusPlacementUserPool", "Arn"]
                 }
+              },
+              {
+                "Sid": "SesSandboxCapabilityRead",
+                "Effect": "Allow",
+                "Action": [
+                  "ses:GetSendQuota",
+                  "ses:GetIdentityVerificationAttributes"
+                ],
+                "Resource": "*"
               }
             ]
           }

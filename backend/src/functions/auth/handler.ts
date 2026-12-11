@@ -5,6 +5,7 @@ import type {
   Context,
 } from 'aws-lambda';
 import { createCognitoClient } from '../../integrations/cognito/client.js';
+import { createSesClient } from '../../integrations/ses/client.js';
 import { createCognitoJwtVerifier } from '../../middleware/jwt-verifier.js';
 import { createDynamoDbClients } from '../../repositories/dynamodb-client.js';
 import { AuthService } from '../../services/auth-service.js';
@@ -38,6 +39,7 @@ function getAuthService(logger: ReturnType<typeof createLogger>): AuthService {
 
   const { docClient } = createDynamoDbClients(env.AWS_REGION);
   const cognitoClient = createCognitoClient(env.AWS_REGION);
+  const sesClient = createSesClient(env.AWS_REGION);
   const tokenVerifier = createCognitoJwtVerifier(
     env.COGNITO_USER_POOL_ID,
     env.COGNITO_CLIENT_ID,
@@ -49,6 +51,7 @@ function getAuthService(logger: ReturnType<typeof createLogger>): AuthService {
     tableName: env.DYNAMODB_TABLE_NAME,
     clientId: env.COGNITO_CLIENT_ID,
     userPoolId: env.COGNITO_USER_POOL_ID,
+    sesClient,
     tokenVerifier,
     logger,
   });

@@ -13,6 +13,11 @@ import {
   SignUpCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
+  GetIdentityVerificationAttributesCommand,
+  GetSendQuotaCommand,
+  SESClient,
+} from '@aws-sdk/client-ses';
+import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -33,6 +38,7 @@ import {
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
 const cognitoMock = mockClient(CognitoIdentityProviderClient);
+const sesMock = mockClient(SESClient);
 
 const TABLE_NAME = 'CampusPlacementTable-test';
 const CLIENT_ID = 'cognito_client_test';
@@ -478,5 +484,102 @@ describe('AuthService Phase 3 flows (mocked Cognito + DynamoDB)', () => {
         'req-ses-sandbox',
       ),
     ).rejects.toThrow(/Email delivery failed.*Amazon SES/i);
+  });
+
+  it('blocks unverified recipients in SES Sandbox Mode on register/resend without creating orphan users, and allows verified or production recipients', async () => {
+    sesMock.reset();
+    ddbMock.on(UpdateCommand).resolves({ Attributes: { requestCount: 1 } });
+    ddbMock
+      .on(GetCommand, {
+        Key: { PK: 'EMAIL#newuser@campus.edu', SK: 'LOCK' },
+      })
+      .resolves({ Item: undefined });
+    ddbMock.on(TransactWriteCommand).resolves({});
+    cognitoMock
+      .on(SignUpCommand)
+      .resolves({ UserSub: 'sub_prod_1' })
+      .on(ResendConfirmationCodeCommand)
+      .resolves({
+        CodeDeliveryDetails: {
+          Destination: 'i***@g***',
+          DeliveryMedium: 'EMAIL',
+          AttributeName: 'email',
+        },
+      });
+
+    // 1. SES Sandbox Mode (Max24HourSend = 200) + unverified recipient
+    sesMock
+      .on(GetSendQuotaCommand)
+      .resolves({ Max24HourSend: 200, MaxSendRate: 1 })
+      .on(GetIdentityVerificationAttributesCommand)
+      .resolves({ VerificationAttributes: {} });
+
+    const service = new AuthService({
+      cognitoClient: cognitoMock as unknown as CognitoIdentityProviderClient,
+      docClient: ddbMock as unknown as DynamoDBDocumentClient,
+      tableName: TABLE_NAME,
+      clientId: CLIENT_ID,
+      sesClient: sesMock as unknown as SESClient,
+      tokenVerifier: makeVerifier(),
+    });
+
+    await expect(
+      service.register(
+        {
+          email: 'newuser@campus.edu',
+          fullName: 'New User',
+          role: 'STUDENT',
+        },
+        'req-sandbox-reg',
+      ),
+    ).rejects.toThrow(/Amazon SES Sandbox mode/i);
+    expect(cognitoMock.commandCalls(SignUpCommand)).toHaveLength(0);
+
+    await expect(
+      service.resendConfirmation({ email: 'newuser@campus.edu' }),
+    ).rejects.toThrow(/Amazon SES Sandbox mode/i);
+    expect(
+      cognitoMock.commandCalls(ResendConfirmationCodeCommand),
+    ).toHaveLength(0);
+
+    // 2. SES Sandbox Mode + verified recipient -> succeeds
+    sesMock.on(GetIdentityVerificationAttributesCommand).resolves({
+      VerificationAttributes: {
+        'newuser@campus.edu': { VerificationStatus: 'Success' },
+      },
+    });
+    const verifiedResend = await service.resendConfirmation({
+      email: 'newuser@campus.edu',
+    });
+    expect(verifiedResend.message).toContain('verification code');
+    expect(
+      cognitoMock.commandCalls(ResendConfirmationCodeCommand),
+    ).toHaveLength(1);
+
+    // 3. SES Production Mode (Max24HourSend = 50000) -> allows new user registration
+    sesMock
+      .on(GetSendQuotaCommand)
+      .resolves({ Max24HourSend: 50000, MaxSendRate: 14 });
+    const prodReg = await service.register(
+      {
+        email: 'newuser@campus.edu',
+        fullName: 'New User',
+        role: 'STUDENT',
+      },
+      'req-prod-reg',
+    );
+    expect(prodReg.userId).toBe('sub_prod_1');
+
+    // 4. Already confirmed user on resendConfirmation returns neutral response
+    cognitoMock.on(ResendConfirmationCodeCommand).rejects(
+      new InvalidParameterException({
+        $metadata: {},
+        message: 'User is already confirmed.',
+      }),
+    );
+    const neutralRes = await service.resendConfirmation({
+      email: 'newuser@campus.edu',
+    });
+    expect(neutralRes.message).toContain('If an unconfirmed account exists');
   });
 });
