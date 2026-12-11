@@ -23,6 +23,7 @@ describe('parseBackendEnv', () => {
       COGNITO_USER_POOL_ID: undefined,
       COGNITO_CLIENT_ID: undefined,
       SES_FROM_EMAIL: undefined,
+      EMAIL_DELIVERY_PROVIDER: 'SES',
     });
   });
 

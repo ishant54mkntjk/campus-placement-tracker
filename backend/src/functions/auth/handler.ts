@@ -52,6 +52,7 @@ function getAuthService(logger: ReturnType<typeof createLogger>): AuthService {
     clientId: env.COGNITO_CLIENT_ID,
     userPoolId: env.COGNITO_USER_POOL_ID,
     sesClient,
+    emailDeliveryProvider: env.EMAIL_DELIVERY_PROVIDER,
     tokenVerifier,
     logger,
   });

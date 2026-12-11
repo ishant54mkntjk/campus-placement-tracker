@@ -582,4 +582,38 @@ describe('AuthService Phase 3 flows (mocked Cognito + DynamoDB)', () => {
     });
     expect(neutralRes.message).toContain('If an unconfirmed account exists');
   });
+
+  it('allows unverified recipients when emailDeliveryProvider is CUSTOM_EMAIL_SENDER even if SES is in Sandbox mode', async () => {
+    ddbMock.on(UpdateCommand).resolves({ Attributes: { requestCount: 1 } });
+    ddbMock.on(GetCommand).resolves({ Item: undefined });
+    cognitoMock.on(SignUpCommand).resolves({ UserSub: 'sub_custom_1' });
+    ddbMock.on(TransactWriteCommand).resolves({});
+    sesMock
+      .on(GetSendQuotaCommand)
+      .resolves({ Max24HourSend: 200, MaxSendRate: 1 });
+    sesMock
+      .on(GetIdentityVerificationAttributesCommand)
+      .resolves({ VerificationAttributes: {} });
+
+    const service = new AuthService({
+      cognitoClient: cognitoMock as unknown as CognitoIdentityProviderClient,
+      docClient: ddbMock as unknown as DynamoDBDocumentClient,
+      tableName: TABLE_NAME,
+      clientId: CLIENT_ID,
+      sesClient: sesMock as unknown as SESClient,
+      emailDeliveryProvider: 'CUSTOM_EMAIL_SENDER',
+      tokenVerifier: makeVerifier(),
+    });
+
+    const reg = await service.register(
+      {
+        email: 'unverified.pilot@college.edu',
+        fullName: 'Pilot Student',
+        role: 'STUDENT',
+      },
+      'req-custom-email-reg',
+    );
+    expect(reg.userId).toBe('sub_custom_1');
+    expect(cognitoMock.commandCalls(SignUpCommand)).toHaveLength(1);
+  });
 });

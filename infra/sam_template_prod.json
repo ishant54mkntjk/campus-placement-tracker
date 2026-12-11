@@ -47,6 +47,22 @@
       "NoEcho": true,
       "Default": "",
       "Description": "Razorpay webhook signing secret (supply via SSM SecureString / Secrets Manager)."
+    },
+    "EmailDeliveryProvider": {
+      "Type": "String",
+      "Default": "SES",
+      "AllowedValues": ["SES", "CUSTOM_EMAIL_SENDER"],
+      "Description": "Email OTP delivery provider: SES or CUSTOM_EMAIL_SENDER (Gmail SMTP via Cognito CustomEmailSender)."
+    },
+    "GmailSmtpSecretArn": {
+      "Type": "String",
+      "Default": "",
+      "Description": "AWS Secrets Manager ARN storing Gmail SMTP credentials (user and 16-char App Password)."
+    },
+    "GmailSenderEmail": {
+      "Type": "String",
+      "Default": "ishant3010y@gmail.com",
+      "Description": "Sender Gmail address for Cognito CustomEmailSender SMTP delivery."
     }
   },
   "Conditions": {
@@ -56,6 +72,14 @@
           "Ref": "AppEnv"
         },
         "prod"
+      ]
+    },
+    "UseCustomEmailSender": {
+      "Fn::Equals": [
+        {
+          "Ref": "EmailDeliveryProvider"
+        },
+        "CUSTOM_EMAIL_SENDER"
       ]
     }
   },
@@ -261,6 +285,130 @@
               "Priority": 1
             }
           ]
+        },
+        "LambdaConfig": {
+          "Fn::If": [
+            "UseCustomEmailSender",
+            {
+              "KMSKeyID": {
+                "Fn::GetAtt": ["CognitoCustomEmailKmsKey", "Arn"]
+              },
+              "CustomEmailSender": {
+                "LambdaVersion": "V1_0",
+                "LambdaArn": {
+                  "Fn::GetAtt": ["CustomEmailSenderFunction", "Arn"]
+                }
+              }
+            },
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
+      }
+    },
+    "CognitoCustomEmailKmsKey": {
+      "Type": "AWS::KMS::Key",
+      "Condition": "UseCustomEmailSender",
+      "Properties": {
+        "Description": {
+          "Fn::Sub": "Symmetric CMK for Cognito CustomEmailSender OTP encryption (${AppEnv})"
+        },
+        "EnableKeyRotation": false,
+        "KeySpec": "SYMMETRIC_DEFAULT",
+        "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "EnableAccountRootManagement",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Sid": "AllowCognitoEncryption",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cognito-idp.amazonaws.com"
+              },
+              "Action": ["kms:Encrypt", "kms:CreateGrant"],
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CustomEmailSenderFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Condition": "UseCustomEmailSender",
+      "Properties": {
+        "CodeUri": "../backend/dist/functions/custom-email-sender",
+        "Handler": "index.handler",
+        "Description": "Cognito CustomEmailSender trigger that decrypts OTP codes via AWS Encryption SDK and sends via Gmail SMTP.",
+        "Environment": {
+          "Variables": {
+            "COGNITO_KMS_KEY_ARN": {
+              "Fn::GetAtt": ["CognitoCustomEmailKmsKey", "Arn"]
+            },
+            "GMAIL_SMTP_SECRET_ARN": {
+              "Ref": "GmailSmtpSecretArn"
+            },
+            "GMAIL_SENDER_EMAIL": {
+              "Ref": "GmailSenderEmail"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Sid": "KmsDecryptCognitoOtp",
+                "Effect": "Allow",
+                "Action": ["kms:Decrypt"],
+                "Resource": {
+                  "Fn::GetAtt": ["CognitoCustomEmailKmsKey", "Arn"]
+                }
+              },
+              {
+                "Sid": "ReadGmailSmtpSecret",
+                "Effect": "Allow",
+                "Action": ["secretsmanager:GetSecretValue"],
+                "Resource": {
+                  "Ref": "GmailSmtpSecretArn"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "CustomEmailSenderCognitoPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Condition": "UseCustomEmailSender",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": ["CustomEmailSenderFunction", "Arn"]
+        },
+        "Principal": "cognito-idp.amazonaws.com",
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        },
+        "SourceArn": {
+          "Fn::GetAtt": ["CampusPlacementUserPool", "Arn"]
         }
       }
     },
@@ -421,6 +569,9 @@
             },
             "COGNITO_CLIENT_ID": {
               "Ref": "CampusPlacementUserPoolClient"
+            },
+            "EMAIL_DELIVERY_PROVIDER": {
+              "Ref": "EmailDeliveryProvider"
             }
           }
         },
@@ -999,6 +1150,9 @@
             },
             "COGNITO_CLIENT_ID": {
               "Ref": "CampusPlacementUserPoolClient"
+            },
+            "EMAIL_DELIVERY_PROVIDER": {
+              "Ref": "EmailDeliveryProvider"
             }
           }
         },

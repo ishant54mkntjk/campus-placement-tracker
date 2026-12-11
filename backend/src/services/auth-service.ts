@@ -67,6 +67,7 @@ export interface AuthServiceDeps {
   tokenVerifier: CognitoTokenVerifier;
   userPoolId?: string;
   sesClient?: SESClient;
+  emailDeliveryProvider?: 'SES' | 'CUSTOM_EMAIL_SENDER';
   logger?: Logger;
 }
 
@@ -166,6 +167,9 @@ export class AuthService {
   }
 
   private async assertSesDeliveryAllowed(emailLower: string): Promise<void> {
+    if (this.deps.emailDeliveryProvider === 'CUSTOM_EMAIL_SENDER') {
+      return;
+    }
     if (!this.deps.sesClient) {
       return;
     }

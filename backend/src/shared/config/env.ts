@@ -41,6 +41,13 @@ export const backendEnvSchema = z.object({
   COGNITO_CLIENT_ID: optionalNonEmptyString,
   SES_FROM_EMAIL: optionalEmailString,
   SES_VERIFIED_IDENTITY_ARN: optionalNonEmptyString,
+  EMAIL_DELIVERY_PROVIDER: z.preprocess(
+    blankToUndefined,
+    z.enum(['SES', 'CUSTOM_EMAIL_SENDER']).default('SES'),
+  ),
+  COGNITO_KMS_KEY_ARN: optionalNonEmptyString,
+  GMAIL_SMTP_SECRET_ARN: optionalNonEmptyString,
+  GMAIL_SENDER_EMAIL: optionalEmailString,
   ALLOWED_CORS_ORIGINS: optionalNonEmptyString,
   CURSOR_HMAC_SECRET: optionalSecretString,
   WEBSOCKET_MANAGEMENT_ENDPOINT: optionalNonEmptyString,
