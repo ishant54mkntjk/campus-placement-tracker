@@ -42,6 +42,11 @@
       "Default": "",
       "Description": "Razorpay TEST MODE key secret (supply via SSM SecureString / Secrets Manager)."
     },
+    "RazorpayKeySecretArn": {
+      "Type": "String",
+      "Default": "arn:aws:secretsmanager:ap-south-1:754767887425:secret:campus-placement-tracker/dev/razorpay-key-secret-0ePVAr",
+      "Description": "AWS Secrets Manager ARN storing the Razorpay TEST MODE key secret."
+    },
     "RazorpayWebhookSecret": {
       "Type": "String",
       "NoEcho": true,
@@ -357,6 +362,8 @@
       "Properties": {
         "CodeUri": "../backend/dist/functions/custom-email-sender",
         "Handler": "index.handler",
+        "MemorySize": 512,
+        "Timeout": 5,
         "Description": "Cognito CustomEmailSender trigger that decrypts OTP codes via AWS Encryption SDK and sends via Gmail SMTP.",
         "Environment": {
           "Variables": {
@@ -1150,9 +1157,6 @@
             },
             "COGNITO_CLIENT_ID": {
               "Ref": "CampusPlacementUserPoolClient"
-            },
-            "EMAIL_DELIVERY_PROVIDER": {
-              "Ref": "EmailDeliveryProvider"
             }
           }
         },
@@ -1375,6 +1379,9 @@
             "RAZORPAY_KEY_SECRET": {
               "Ref": "RazorpayKeySecret"
             },
+            "RAZORPAY_KEY_SECRET_ARN": {
+              "Ref": "RazorpayKeySecretArn"
+            },
             "RAZORPAY_WEBHOOK_SECRET": {
               "Ref": "RazorpayWebhookSecret"
             }
@@ -1383,6 +1390,18 @@
         "Policies": [
           {
             "Ref": "DynamoDbDataAccessPolicy"
+          },
+          {
+            "Statement": [
+              {
+                "Sid": "AllowReadRazorpayKeySecret",
+                "Effect": "Allow",
+                "Action": ["secretsmanager:GetSecretValue"],
+                "Resource": {
+                  "Ref": "RazorpayKeySecretArn"
+                }
+              }
+            ]
           }
         ],
         "Events": {
