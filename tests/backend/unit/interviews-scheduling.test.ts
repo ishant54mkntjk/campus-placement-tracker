@@ -257,6 +257,19 @@ describe('Interview Scheduling & Rescheduling Service', () => {
     const txItems =
       ddbMock.commandCalls(TransactWriteCommand)[0]?.args[0].input
         .TransactItems ?? [];
+    const interviewUpdate = txItems.find(
+      (i: { Update?: { UpdateExpression?: string } }) =>
+        typeof i.Update?.UpdateExpression === 'string',
+    )?.Update;
+    expect(interviewUpdate?.UpdateExpression).toContain(
+      '#timezone = :timezone',
+    );
+    expect(interviewUpdate?.UpdateExpression).not.toMatch(
+      /(?<![#:])\btimezone\s*=/,
+    );
+    expect(interviewUpdate?.ExpressionAttributeNames?.['#timezone']).toBe(
+      'timezone',
+    );
     const notifPut = txItems.find(
       (i: { Put?: { Item?: Record<string, unknown> } }) =>
         i.Put?.Item?.entityType === 'NOTIFICATION',

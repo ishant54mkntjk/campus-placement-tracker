@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as logoutRoute } from '@/app/api/auth/logout/route';
 import { POST as verifyOtpRoute } from '@/app/api/auth/login/verify-otp/route';
 import { GET as meRoute } from '@/app/api/auth/me/route';
+import { GET as wsTokenRoute } from '@/app/api/auth/ws-token/route';
+import { GET as proxyGetRoute } from '@/app/api/proxy/[...path]/route';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from '@/lib/bff/cookies';
 
 const cookieStoreMock = {
@@ -118,5 +120,77 @@ describe('Web BFF Auth Route Handlers (HttpOnly cookie session)', () => {
     expect(res.cookies.get(ACCESS_COOKIE)?.maxAge).toBe(0);
     expect(res.cookies.get(REFRESH_COOKIE)?.value).toBe('');
     expect(res.cookies.get(REFRESH_COOKIE)?.maxAge).toBe(0);
+  });
+
+  it('returns 401 on /api/auth/ws-token when unauthenticated, returns valid JWT, and refreshes expired JWT', async () => {
+    cookieStoreMock.get.mockReturnValue(undefined);
+    const unauth = await wsTokenRoute();
+    expect(unauth.status).toBe(401);
+
+    const makeJwt = (expSeconds: number) => {
+      const header = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString(
+        'base64url',
+      );
+      const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString(
+        'base64url',
+      );
+      return `${header}.${payload}.sig`;
+    };
+
+    const validJwt = makeJwt(Math.floor(Date.now() / 1000) + 600);
+    cookieStoreMock.get.mockImplementation((name: string) =>
+      name === ACCESS_COOKIE ? { value: validJwt } : undefined,
+    );
+    const ok = await wsTokenRoute();
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ token: validJwt });
+
+    const expiredJwt = makeJwt(Math.floor(Date.now() / 1000) - 60);
+    const refreshedJwt = makeJwt(Math.floor(Date.now() / 1000) + 3600);
+    cookieStoreMock.get.mockImplementation((name: string) => {
+      if (name === ACCESS_COOKIE) return { value: expiredJwt };
+      if (name === REFRESH_COOKIE) return { value: 'refresh-secret' };
+      return undefined;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        status: 200,
+        json: async () => ({
+          tokens: { accessToken: refreshedJwt, expiresIn: 3600 },
+        }),
+      })),
+    );
+    const refreshedRes = await wsTokenRoute();
+    expect(refreshedRes.status).toBe(200);
+    const refreshedBody = (await refreshedRes.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(refreshedBody).toEqual({ token: refreshedJwt });
+    expect(refreshedBody.refreshToken).toBeUndefined();
+    expect(refreshedRes.cookies.get(ACCESS_COOKIE)?.value).toBe(refreshedJwt);
+  });
+
+  it('returns 502 UPSTREAM_ERROR when /api/proxy encounters a network failure', async () => {
+    cookieStoreMock.get.mockImplementation((name: string) =>
+      name === ACCESS_COOKIE ? { value: 'cookie-access-jwt' } : undefined,
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('ECONNREFUSED');
+      }),
+    );
+
+    const res = await proxyGetRoute(
+      new Request('http://localhost:3000/api/proxy/v1/interviews'),
+      { params: Promise.resolve({ path: ['v1', 'interviews'] }) },
+    );
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      code: 'UPSTREAM_ERROR',
+      message: 'Backend service is temporarily unavailable',
+    });
   });
 });

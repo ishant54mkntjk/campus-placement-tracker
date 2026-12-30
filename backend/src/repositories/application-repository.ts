@@ -733,18 +733,33 @@ export async function rescheduleInterviewTransaction(
         input.existing.venue ??
         input.existing.locationOrLink));
 
+  const names: Record<string, string> = {
+    '#roundName': 'roundName',
+    '#scheduledAt': 'scheduledAt',
+    '#timezone': 'timezone',
+    '#mode': 'mode',
+    '#locationOrLink': 'locationOrLink',
+    '#outcome': 'outcome',
+    '#companyName': 'companyName',
+    '#driveTitle': 'driveTitle',
+    '#studentName': 'studentName',
+    '#studentEmail': 'studentEmail',
+    '#updatedAt': 'updatedAt',
+    '#version': 'version',
+  };
+
   const setParts: string[] = [
-    'roundName = :roundName',
-    'scheduledAt = :scheduledAt',
-    'timezone = :timezone',
-    'mode = :mode',
-    'locationOrLink = :locationOrLink',
-    'outcome = :outcome',
-    'companyName = :companyName',
-    'driveTitle = :driveTitle',
-    'studentName = :studentName',
-    'studentEmail = :studentEmail',
-    'updatedAt = :now',
+    '#roundName = :roundName',
+    '#scheduledAt = :scheduledAt',
+    '#timezone = :timezone',
+    '#mode = :mode',
+    '#locationOrLink = :locationOrLink',
+    '#outcome = :outcome',
+    '#companyName = :companyName',
+    '#driveTitle = :driveTitle',
+    '#studentName = :studentName',
+    '#studentEmail = :studentEmail',
+    '#updatedAt = :now',
     '#version = #version + :one',
   ];
   const values: Record<string, unknown> = {
@@ -778,12 +793,14 @@ export async function rescheduleInterviewTransaction(
 
   for (const [, attr, val] of optionalFields) {
     if (val !== undefined) {
-      setParts.push(`${attr} = :${attr}`);
+      names[`#${attr}`] = attr;
+      setParts.push(`#${attr} = :${attr}`);
       values[`:${attr}`] = val;
     }
   }
   if (input.jobRole !== undefined) {
-    setParts.push('jobRole = :jobRole');
+    names['#jobRole'] = 'jobRole';
+    setParts.push('#jobRole = :jobRole');
     values[':jobRole'] = input.jobRole;
   }
 
@@ -824,9 +841,7 @@ export async function rescheduleInterviewTransaction(
         UpdateExpression: `SET ${setParts.join(', ')}`,
         ConditionExpression:
           'attribute_exists(PK) AND #version = :expectedVersion',
-        ExpressionAttributeNames: {
-          '#version': 'version',
-        },
+        ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
       },
     },

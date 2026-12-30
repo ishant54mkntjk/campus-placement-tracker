@@ -62,54 +62,64 @@ async function handleProxy(
     }
   }
 
-  if (accessToken) {
-    const firstTry = await forwardJsonToBackend(targetPath, {
+  try {
+    if (accessToken) {
+      const firstTry = await forwardJsonToBackend(targetPath, {
+        method,
+        body,
+        accessToken,
+      });
+      if (firstTry.status !== 401 || !refreshToken) {
+        return NextResponse.json(firstTry.data, { status: firstTry.status });
+      }
+    }
+
+    if (!refreshToken) {
+      return NextResponse.json(
+        { code: 'UNAUTHORIZED', message: 'Session expired' },
+        { status: 401 },
+      );
+    }
+
+    const refreshRes = await forwardJsonToBackend('/v1/auth/refresh', {
+      method: 'POST',
+      body: { refreshToken },
+    });
+    const tokensObj = refreshRes.data.tokens as
+      { accessToken?: string; expiresIn?: number } | undefined;
+    const nextAccess = tokensObj?.accessToken;
+
+    if (refreshRes.status !== 200 || !nextAccess) {
+      const unauth = NextResponse.json(
+        { code: 'UNAUTHORIZED', message: 'Session expired' },
+        { status: 401 },
+      );
+      clearAuthCookies(unauth);
+      return unauth;
+    }
+
+    const retryRes = await forwardJsonToBackend(targetPath, {
       method,
       body,
-      accessToken,
+      accessToken: nextAccess,
     });
-    if (firstTry.status !== 401 || !refreshToken) {
-      return NextResponse.json(firstTry.data, { status: firstTry.status });
-    }
-  }
-
-  if (!refreshToken) {
+    const response = NextResponse.json(retryRes.data, {
+      status: retryRes.status,
+    });
+    setAuthCookies(response, {
+      accessToken: nextAccess,
+      expiresIn: tokensObj?.expiresIn,
+    });
+    return response;
+  } catch {
     return NextResponse.json(
-      { code: 'UNAUTHORIZED', message: 'Session expired' },
-      { status: 401 },
+      {
+        code: 'UPSTREAM_ERROR',
+        message: 'Backend service is temporarily unavailable',
+      },
+      { status: 502 },
     );
   }
-
-  const refreshRes = await forwardJsonToBackend('/v1/auth/refresh', {
-    method: 'POST',
-    body: { refreshToken },
-  });
-  const tokensObj = refreshRes.data.tokens as
-    { accessToken?: string; expiresIn?: number } | undefined;
-  const nextAccess = tokensObj?.accessToken;
-
-  if (refreshRes.status !== 200 || !nextAccess) {
-    const unauth = NextResponse.json(
-      { code: 'UNAUTHORIZED', message: 'Session expired' },
-      { status: 401 },
-    );
-    clearAuthCookies(unauth);
-    return unauth;
-  }
-
-  const retryRes = await forwardJsonToBackend(targetPath, {
-    method,
-    body,
-    accessToken: nextAccess,
-  });
-  const response = NextResponse.json(retryRes.data, {
-    status: retryRes.status,
-  });
-  setAuthCookies(response, {
-    accessToken: nextAccess,
-    expiresIn: tokensObj?.expiresIn,
-  });
-  return response;
 }
 
 export function GET(

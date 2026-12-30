@@ -38,25 +38,84 @@ export function NotificationBell({ wsUrl }: { wsUrl?: string }) {
 
     load();
 
-    const targetWsUrl = wsUrl ?? process.env.NEXT_PUBLIC_WS_URL;
-    if (!targetWsUrl || typeof WebSocket === 'undefined') {
+    const rawWsUrl = wsUrl ?? process.env.NEXT_PUBLIC_WS_URL;
+    if (!rawWsUrl || typeof WebSocket === 'undefined') {
       return () => {
         cancelled = true;
       };
     }
 
+    const buildWsUrl = (base: string, token?: string): string | null => {
+      try {
+        const parsed = new URL(base);
+        if (parsed.protocol !== 'wss:' && parsed.protocol !== 'ws:') {
+          return null;
+        }
+        if (
+          parsed.hostname.endsWith('.amazonaws.com') &&
+          (parsed.pathname === '' || parsed.pathname === '/')
+        ) {
+          parsed.pathname = '/dev';
+        }
+        if (token && !parsed.searchParams.has('token')) {
+          parsed.searchParams.set('token', token);
+        }
+        return parsed.toString();
+      } catch {
+        return null;
+      }
+    };
+
+    const MAX_RECONNECT_ATTEMPTS = 5;
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
 
-    const connect = () => {
+    const connect = async () => {
       if (cancelled) return;
-      socket = new WebSocket(targetWsUrl);
-      socket.onopen = () => {
+      if (
+        socket &&
+        (socket.readyState === WebSocket.OPEN ||
+          socket.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+
+      let resolvedToken: string | undefined;
+      try {
+        const parsedBase = new URL(rawWsUrl);
+        if (!parsedBase.searchParams.has('token')) {
+          const tokenRes = await fetch('/api/auth/ws-token', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+          });
+          if (!tokenRes.ok) {
+            return;
+          }
+          const tokenJson = (await tokenRes.json()) as { token?: string };
+          if (!tokenJson.token) {
+            return;
+          }
+          resolvedToken = tokenJson.token;
+        }
+      } catch {
+        return;
+      }
+
+      if (cancelled) return;
+      const targetWsUrl = buildWsUrl(rawWsUrl, resolvedToken);
+      if (!targetWsUrl) return;
+
+      let opened = false;
+      const ws = new WebSocket(targetWsUrl);
+      socket = ws;
+      ws.onopen = () => {
+        opened = true;
         attempts = 0;
         load();
       };
-      socket.onmessage = (event) => {
+      ws.onmessage = (event) => {
         try {
           const data = JSON.parse(String(event.data)) as { type?: string };
           if (data.type === 'NOTIFICATION_CREATED') {
@@ -66,20 +125,45 @@ export function NotificationBell({ wsUrl }: { wsUrl?: string }) {
           // Ignore malformed real-time hint frames.
         }
       };
-      socket.onclose = () => {
+      ws.onerror = () => {
+        // Handled cleanly by onclose backoff.
+      };
+      ws.onclose = (event) => {
+        if (socket === ws) {
+          socket = null;
+        }
         if (cancelled) return;
+        // Stop on policy/auth closures, or if the handshake failed before opening (e.g. HTTP 401/403 -> browser code 1006) after 1 retry.
+        if (
+          event.code === 1008 ||
+          event.code === 4401 ||
+          event.code === 4403 ||
+          (!opened && attempts >= 1) ||
+          attempts >= MAX_RECONNECT_ATTEMPTS
+        ) {
+          return;
+        }
         attempts += 1;
         const delayMs = Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5));
-        reconnectTimer = setTimeout(connect, delayMs);
+        reconnectTimer = setTimeout(() => {
+          void connect();
+        }, delayMs);
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
       cancelled = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      socket?.close();
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+        socket = null;
+      }
     };
   }, [wsUrl]);
 
