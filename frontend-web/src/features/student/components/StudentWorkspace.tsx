@@ -6,6 +6,7 @@ import { ApiClientError, logoutSession } from '@/features/auth/api';
 import {
   applyToDrive,
   fetchDrives,
+  fetchInterviews,
   fetchMyApplications,
   fetchMyOffers,
   respondToOffer,
@@ -13,6 +14,7 @@ import {
   type ApplicationItem,
   type ApplicationStatus,
   type DriveItem,
+  type InterviewItem,
   type OfferItem,
 } from '@/features/drives/api';
 import { NotificationBell } from '@/features/notifications/components/NotificationBell';
@@ -107,6 +109,49 @@ function getDriveEligibilityBadge(drive: DriveItem): {
   };
 }
 
+function formatInterviewSchedule(item: InterviewItem): string {
+  const tz = item.timezone || 'Asia/Kolkata';
+  const start = new Date(item.scheduledAt);
+  if (Number.isNaN(start.getTime())) return item.scheduledAt;
+  try {
+    const dateStr = new Intl.DateTimeFormat('en-IN', {
+      dateStyle: 'medium',
+      timeZone: tz,
+    }).format(start);
+    const startStr = new Intl.DateTimeFormat('en-IN', {
+      timeStyle: 'short',
+      timeZone: tz,
+    }).format(start);
+    if (item.endAt) {
+      const end = new Date(item.endAt);
+      if (!Number.isNaN(end.getTime())) {
+        const endStr = new Intl.DateTimeFormat('en-IN', {
+          timeStyle: 'short',
+          timeZone: tz,
+        }).format(end);
+        return `${dateStr} · ${startStr} – ${endStr} (${tz})`;
+      }
+    }
+    return `${dateStr} · ${startStr} (${tz})`;
+  } catch {
+    return item.scheduledAt;
+  }
+}
+
+function getCountdownLabel(
+  scheduledAt: string,
+  outcome: InterviewItem['outcome'],
+): string | null {
+  if (outcome !== 'SCHEDULED') return null;
+  const diffMs = new Date(scheduledAt).getTime() - Date.now();
+  if (Number.isNaN(diffMs) || diffMs < 0) return null;
+  const diffHours = diffMs / (1000 * 60 * 60);
+  if (diffHours < 2) return 'Starting soon';
+  if (diffHours < 24) return 'Today';
+  const days = Math.ceil(diffHours / 24);
+  return `In ${days} day${days === 1 ? '' : 's'}`;
+}
+
 export function StudentWorkspace({
   initialUser,
 }: {
@@ -121,6 +166,7 @@ export function StudentWorkspace({
 
   const [drives, setDrives] = useState<DriveItem[]>([]);
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [interviews, setInterviews] = useState<InterviewItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
 
   const [driveSearch, setDriveSearch] = useState('');
@@ -142,15 +188,17 @@ export function StudentWorkspace({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const fetchSnapshot = useCallback(async () => {
-    const [dRes, aRes, oRes] = await Promise.all([
+    const [dRes, aRes, oRes, iRes] = await Promise.all([
       fetchDrives(),
       fetchMyApplications(),
       fetchMyOffers(),
+      fetchInterviews().catch(() => ({ items: [] as InterviewItem[] })),
     ]);
     return {
       drives: dRes.items,
       applications: aRes.items,
       offers: oRes.items,
+      interviews: iRes.items,
     };
   }, []);
 
@@ -163,6 +211,7 @@ export function StudentWorkspace({
         setDrives(snapshot.drives);
         setApplications(snapshot.applications);
         setOffers(snapshot.offers);
+        setInterviews(snapshot.interviews);
       } catch (err) {
         setErrorMsg(
           err instanceof ApiClientError
@@ -185,6 +234,7 @@ export function StudentWorkspace({
         setDrives(snapshot.drives);
         setApplications(snapshot.applications);
         setOffers(snapshot.offers);
+        setInterviews(snapshot.interviews);
         setErrorMsg(null);
       })
       .catch((err) => {
@@ -282,6 +332,26 @@ export function StudentWorkspace({
     }
     return map;
   }, [drives]);
+
+  const interviewsByAppId = useMemo(() => {
+    const map = new Map<string, InterviewItem[]>();
+    for (const item of interviews) {
+      const list = map.get(item.applicationId) ?? [];
+      list.push(item);
+      map.set(item.applicationId, list);
+    }
+    return map;
+  }, [interviews]);
+
+  const interviewScheduledApps = useMemo(
+    () =>
+      applications.filter(
+        (a) =>
+          a.status === 'INTERVIEW_SCHEDULED' ||
+          (interviewsByAppId.get(a.applicationId)?.length ?? 0) > 0,
+      ),
+    [applications, interviewsByAppId],
+  );
 
   const filteredApplications = useMemo(() => {
     const q = appSearch.trim().toLowerCase();
@@ -714,6 +784,105 @@ export function StudentWorkspace({
 
             <RecruiterNotificationsPanel />
           </div>
+
+          {interviewScheduledApps.length > 0 ? (
+            <section
+              aria-label="Upcoming interviews"
+              className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/40 p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between border-b border-sky-100 pb-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Upcoming Interviews
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    Schedule details, meeting links, and instructions for your
+                    active interview rounds.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('applications')}
+                  className="text-xs font-medium text-indigo-600 hover:underline"
+                >
+                  View all
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {interviewScheduledApps.map((app) => {
+                  const appInterviews =
+                    interviewsByAppId.get(app.applicationId) ?? [];
+                  const latest = appInterviews[appInterviews.length - 1];
+                  const roleTitle =
+                    latest?.jobRole ??
+                    driveById.get(app.driveId)?.jobRole ??
+                    app.driveTitle;
+                  const countdown = latest
+                    ? getCountdownLabel(latest.scheduledAt, latest.outcome)
+                    : null;
+
+                  return (
+                    <div
+                      key={app.applicationId}
+                      className="rounded-lg border border-sky-200 bg-white p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">
+                            {app.companyName} — {roleTitle}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {app.driveTitle}
+                          </p>
+                        </div>
+                        {countdown ? (
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                            {countdown}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {latest ? (
+                        <div className="mt-2.5 space-y-1.5 text-xs text-slate-600">
+                          <p>
+                            <span className="font-medium text-slate-800">
+                              Round {latest.roundNumber}: {latest.roundName}
+                            </span>
+                            {latest.roundType ? ` (${latest.roundType})` : ''} ·{' '}
+                            {latest.mode === 'ONLINE'
+                              ? 'Online'
+                              : 'Offline (In Person)'}
+                          </p>
+                          <p>{formatInterviewSchedule(latest)}</p>
+                          {latest.mode === 'ONLINE' &&
+                          (latest.meetingUrl || latest.locationOrLink) ? (
+                            <a
+                              href={latest.meetingUrl ?? latest.locationOrLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                            >
+                              Join Interview
+                            </a>
+                          ) : (
+                            <p className="text-slate-700">
+                              Venue: {latest.venue ?? latest.locationOrLink}
+                              {latest.address ? ` · ${latest.address}` : ''}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs text-slate-600">
+                          Your interview has been scheduled. Interview details
+                          will be shared by the recruiter.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -1034,6 +1203,155 @@ export function StudentWorkspace({
               </div>
             )}
           </section>
+
+          {interviewScheduledApps.length > 0 ? (
+            <section
+              aria-label="Interview Details"
+              className="space-y-4 rounded-xl border border-sky-200 bg-sky-50/30 p-5 shadow-sm sm:p-6"
+            >
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Interview Details
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Review scheduled interview rounds, join links, venues, and
+                  instructions.
+                </p>
+              </div>
+              <div className="space-y-3">
+                {interviewScheduledApps.map((app) => {
+                  const appInterviews =
+                    interviewsByAppId.get(app.applicationId) ?? [];
+                  const driveRole =
+                    driveById.get(app.driveId)?.jobRole ?? app.driveTitle;
+
+                  if (appInterviews.length === 0) {
+                    return (
+                      <article
+                        key={app.applicationId}
+                        className="rounded-xl border border-sky-200 bg-white p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900">
+                              {app.companyName} — {driveRole}
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                              {app.driveTitle}
+                            </p>
+                          </div>
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">
+                            Interview Scheduled
+                          </span>
+                        </div>
+                        <p className="mt-3 text-xs text-slate-600">
+                          Your interview has been scheduled. Interview details
+                          will be shared by the recruiter.
+                        </p>
+                      </article>
+                    );
+                  }
+
+                  return appInterviews.map((item) => {
+                    const countdown = getCountdownLabel(
+                      item.scheduledAt,
+                      item.outcome,
+                    );
+                    const joinUrl = item.meetingUrl ?? item.locationOrLink;
+                    const venueText = item.venue ?? item.locationOrLink;
+
+                    return (
+                      <article
+                        key={item.interviewId}
+                        className="space-y-3 rounded-xl border border-sky-200 bg-white p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                          <div>
+                            <h3 className="text-sm font-semibold text-slate-900">
+                              {item.companyName ?? app.companyName} —{' '}
+                              {item.jobRole ?? driveRole}
+                            </h3>
+                            <p className="text-xs text-slate-500">
+                              Round {item.roundNumber}: {item.roundName}
+                              {item.roundType ? ` (${item.roundType})` : ''}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {countdown ? (
+                              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                                {countdown}
+                              </span>
+                            ) : null}
+                            <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700">
+                              {item.outcome}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
+                          <div>
+                            <span className="text-slate-400">Date & Time:</span>{' '}
+                            <span className="font-medium text-slate-900">
+                              {formatInterviewSchedule(item)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Mode:</span>{' '}
+                            <span className="font-medium text-slate-900">
+                              {item.mode === 'ONLINE'
+                                ? 'Online'
+                                : 'Offline (In Person)'}
+                            </span>
+                          </div>
+                          {item.mode === 'IN_PERSON' ? (
+                            <div className="sm:col-span-2">
+                              <span className="text-slate-400">Venue:</span>{' '}
+                              <span className="font-medium text-slate-900">
+                                {venueText}
+                                {item.address ? ` — ${item.address}` : ''}
+                              </span>
+                            </div>
+                          ) : null}
+                          {item.contactPerson || item.contactEmail ? (
+                            <div className="sm:col-span-2">
+                              <span className="text-slate-400">Contact:</span>{' '}
+                              <span className="font-medium text-slate-900">
+                                {[item.contactPerson, item.contactEmail]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {item.instructions ? (
+                          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+                            <span className="font-semibold text-slate-900">
+                              Instructions:{' '}
+                            </span>
+                            {item.instructions}
+                          </div>
+                        ) : null}
+
+                        {item.mode === 'ONLINE' && joinUrl ? (
+                          <div>
+                            <a
+                              href={joinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                            >
+                              Join Interview
+                            </a>
+                          </div>
+                        ) : null}
+                      </article>
+                    );
+                  });
+                })}
+              </div>
+            </section>
+          ) : null}
 
           {offers.length > 0 ? (
             <section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-sm sm:p-6">

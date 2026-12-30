@@ -7,6 +7,7 @@ import {
 import type {
   ApplicationRecord,
   InterviewRecord,
+  InterviewRoundType,
   OfferRecord,
 } from '../domain/placement.js';
 import {
@@ -436,6 +437,46 @@ export async function listInterviewsByApplication(
   return (res.Items as InterviewRecord[] | undefined) ?? [];
 }
 
+function formatInterviewScheduleSummary(
+  scheduledAt: string,
+  endAt?: string,
+  timeZone = 'Asia/Kolkata',
+): string {
+  const start = new Date(scheduledAt);
+  if (Number.isNaN(start.getTime())) {
+    return scheduledAt;
+  }
+  const safeTz = (() => {
+    try {
+      new Intl.DateTimeFormat('en-IN', { timeZone }).format(start);
+      return timeZone;
+    } catch {
+      return 'UTC';
+    }
+  })();
+
+  const dateStr = new Intl.DateTimeFormat('en-IN', {
+    dateStyle: 'medium',
+    timeZone: safeTz,
+  }).format(start);
+  const startStr = new Intl.DateTimeFormat('en-IN', {
+    timeStyle: 'short',
+    timeZone: safeTz,
+  }).format(start);
+
+  if (endAt) {
+    const end = new Date(endAt);
+    if (!Number.isNaN(end.getTime())) {
+      const endStr = new Intl.DateTimeFormat('en-IN', {
+        timeStyle: 'short',
+        timeZone: safeTz,
+      }).format(end);
+      return `${dateStr}, ${startStr} - ${endStr} (${safeTz})`;
+    }
+  }
+  return `${dateStr}, ${startStr} (${safeTz})`;
+}
+
 export async function scheduleInterviewTransaction(
   docClient: DynamoDBDocumentClient,
   tableName: string,
@@ -444,9 +485,19 @@ export async function scheduleInterviewTransaction(
     interviewId: string;
     roundNumber: number;
     roundName: string;
+    roundType?: InterviewRoundType;
     scheduledAt: string;
+    endAt?: string;
+    timezone?: string;
     mode: 'ONLINE' | 'IN_PERSON';
     locationOrLink: string;
+    meetingUrl?: string;
+    venue?: string;
+    address?: string;
+    instructions?: string;
+    contactPerson?: string;
+    contactEmail?: string;
+    jobRole?: string;
     scheduledBy: string;
     requestId: string;
     nowIso: string;
@@ -466,6 +517,8 @@ export async function scheduleInterviewTransaction(
     input.interviewId,
   );
 
+  const tz = input.timezone?.trim() || 'Asia/Kolkata';
+
   const interview: InterviewRecord = {
     ...key,
     entityType: 'INTERVIEW',
@@ -476,9 +529,31 @@ export async function scheduleInterviewTransaction(
     interviewId: input.interviewId,
     roundNumber: input.roundNumber,
     roundName: input.roundName.trim(),
+    ...(input.roundType !== undefined ? { roundType: input.roundType } : {}),
     scheduledAt: input.scheduledAt,
+    ...(input.endAt !== undefined ? { endAt: input.endAt } : {}),
+    timezone: tz,
     mode: input.mode,
     locationOrLink: input.locationOrLink.trim(),
+    ...(input.meetingUrl !== undefined
+      ? { meetingUrl: input.meetingUrl.trim() }
+      : {}),
+    ...(input.venue !== undefined ? { venue: input.venue.trim() } : {}),
+    ...(input.address !== undefined ? { address: input.address.trim() } : {}),
+    ...(input.instructions !== undefined
+      ? { instructions: input.instructions.trim() }
+      : {}),
+    ...(input.contactPerson !== undefined
+      ? { contactPerson: input.contactPerson.trim() }
+      : {}),
+    ...(input.contactEmail !== undefined
+      ? { contactEmail: input.contactEmail.trim() }
+      : {}),
+    companyName: input.application.companyName,
+    driveTitle: input.application.driveTitle,
+    ...(input.jobRole !== undefined ? { jobRole: input.jobRole } : {}),
+    studentName: input.application.studentName,
+    studentEmail: input.application.studentEmail,
     outcome: 'SCHEDULED',
     scheduledBy: input.scheduledBy,
     version: 1,
@@ -564,12 +639,21 @@ export async function scheduleInterviewTransaction(
     createdAtIso: input.nowIso,
   });
 
+  const scheduleSummary = formatInterviewScheduleSummary(
+    input.scheduledAt,
+    input.endAt,
+    tz,
+  );
+  const roleLabel = input.jobRole
+    ? `${input.jobRole} (${input.application.companyName})`
+    : `${input.application.driveTitle} (${input.application.companyName})`;
+
   const notifItems = buildNotificationCreateTransactionItems(tableName, {
     institutionId: input.application.institutionId,
     userId: input.application.studentId,
-    notificationId: crypto.randomUUID(),
+    notificationId: `intsched-${input.interviewId}`,
     title: 'Interview Scheduled',
-    message: `Round ${input.roundNumber} (${interview.roundName}) for ${input.application.driveTitle} is scheduled at ${input.scheduledAt}.`,
+    message: `Round ${input.roundNumber} (${interview.roundName}) for ${roleLabel} is scheduled for ${scheduleSummary}.`,
     createdAtIso: input.nowIso,
   });
 
@@ -593,6 +677,209 @@ export async function scheduleInterviewTransaction(
   ]);
 
   return { interview, application: updatedApplication };
+}
+
+export async function rescheduleInterviewTransaction(
+  docClient: DynamoDBDocumentClient,
+  tableName: string,
+  input: {
+    existing: InterviewRecord;
+    application: ApplicationRecord;
+    jobRole?: string;
+    updates: {
+      roundName?: string;
+      roundType?: InterviewRoundType;
+      scheduledAt?: string;
+      endAt?: string;
+      timezone?: string;
+      mode?: 'ONLINE' | 'IN_PERSON';
+      locationOrLink?: string;
+      meetingUrl?: string;
+      venue?: string;
+      address?: string;
+      instructions?: string;
+      contactPerson?: string;
+      contactEmail?: string;
+      outcome?: InterviewOutcome;
+    };
+    updatedBy: string;
+    requestId: string;
+    nowIso: string;
+  },
+): Promise<InterviewRecord> {
+  const key = interviewKeys(
+    input.existing.institutionId,
+    input.existing.applicationId,
+    input.existing.roundNumber,
+    input.existing.interviewId,
+  );
+
+  const nextScheduledAt =
+    input.updates.scheduledAt ?? input.existing.scheduledAt;
+  const nextEndAt = input.updates.endAt ?? input.existing.endAt;
+  const nextTimezone =
+    input.updates.timezone ?? input.existing.timezone ?? 'Asia/Kolkata';
+  const nextMode = input.updates.mode ?? input.existing.mode;
+  const nextRoundName = input.updates.roundName ?? input.existing.roundName;
+  const nextOutcome = input.updates.outcome ?? input.existing.outcome;
+
+  const nextLocationOrLink =
+    input.updates.locationOrLink ??
+    (nextMode === 'ONLINE'
+      ? (input.updates.meetingUrl ??
+        input.existing.meetingUrl ??
+        input.existing.locationOrLink)
+      : (input.updates.venue ??
+        input.existing.venue ??
+        input.existing.locationOrLink));
+
+  const setParts: string[] = [
+    'roundName = :roundName',
+    'scheduledAt = :scheduledAt',
+    'timezone = :timezone',
+    'mode = :mode',
+    'locationOrLink = :locationOrLink',
+    'outcome = :outcome',
+    'companyName = :companyName',
+    'driveTitle = :driveTitle',
+    'studentName = :studentName',
+    'studentEmail = :studentEmail',
+    'updatedAt = :now',
+    '#version = #version + :one',
+  ];
+  const values: Record<string, unknown> = {
+    ':roundName': nextRoundName.trim(),
+    ':scheduledAt': nextScheduledAt,
+    ':timezone': nextTimezone,
+    ':mode': nextMode,
+    ':locationOrLink': nextLocationOrLink.trim(),
+    ':outcome': nextOutcome,
+    ':companyName': input.application.companyName,
+    ':driveTitle': input.application.driveTitle,
+    ':studentName': input.application.studentName,
+    ':studentEmail': input.application.studentEmail,
+    ':now': input.nowIso,
+    ':expectedVersion': input.existing.version,
+    ':one': 1,
+  };
+
+  const optionalFields: Array<
+    [keyof typeof input.updates, string, string | undefined]
+  > = [
+    ['roundType', 'roundType', input.updates.roundType],
+    ['endAt', 'endAt', input.updates.endAt],
+    ['meetingUrl', 'meetingUrl', input.updates.meetingUrl?.trim()],
+    ['venue', 'venue', input.updates.venue?.trim()],
+    ['address', 'address', input.updates.address?.trim()],
+    ['instructions', 'instructions', input.updates.instructions?.trim()],
+    ['contactPerson', 'contactPerson', input.updates.contactPerson?.trim()],
+    ['contactEmail', 'contactEmail', input.updates.contactEmail?.trim()],
+  ];
+
+  for (const [, attr, val] of optionalFields) {
+    if (val !== undefined) {
+      setParts.push(`${attr} = :${attr}`);
+      values[`:${attr}`] = val;
+    }
+  }
+  if (input.jobRole !== undefined) {
+    setParts.push('jobRole = :jobRole');
+    values[':jobRole'] = input.jobRole;
+  }
+
+  const auditItem = buildAuditItem({
+    institutionId: input.existing.institutionId,
+    entityType: 'INTERVIEW',
+    entityId: input.existing.interviewId,
+    actorId: input.updatedBy,
+    action: 'INTERVIEW_RESCHEDULED',
+    requestId: input.requestId,
+    summary: `Updated/rescheduled interview round ${input.existing.roundNumber} (${nextRoundName})`,
+    createdAtIso: input.nowIso,
+  });
+
+  const scheduleSummary = formatInterviewScheduleSummary(
+    nextScheduledAt,
+    nextEndAt,
+    nextTimezone,
+  );
+  const roleLabel = input.jobRole
+    ? `${input.jobRole} (${input.application.companyName})`
+    : `${input.application.driveTitle} (${input.application.companyName})`;
+
+  const notifItems = buildNotificationCreateTransactionItems(tableName, {
+    institutionId: input.existing.institutionId,
+    userId: input.existing.studentId,
+    notificationId: `intresched-${input.existing.interviewId}-v${input.existing.version + 1}`,
+    title: 'Interview Rescheduled',
+    message: `Round ${input.existing.roundNumber} (${nextRoundName}) for ${roleLabel} was updated to ${scheduleSummary}.`,
+    createdAtIso: input.nowIso,
+  });
+
+  await executeTransaction(docClient, [
+    {
+      Update: {
+        TableName: tableName,
+        Key: key,
+        UpdateExpression: `SET ${setParts.join(', ')}`,
+        ConditionExpression:
+          'attribute_exists(PK) AND #version = :expectedVersion',
+        ExpressionAttributeNames: {
+          '#version': 'version',
+        },
+        ExpressionAttributeValues: values,
+      },
+    },
+    {
+      Put: {
+        TableName: tableName,
+        Item: auditItem,
+        ConditionExpression: 'attribute_not_exists(PK)',
+      },
+    },
+    ...notifItems,
+  ]);
+
+  return {
+    ...input.existing,
+    roundName: nextRoundName.trim(),
+    scheduledAt: nextScheduledAt,
+    timezone: nextTimezone,
+    mode: nextMode,
+    locationOrLink: nextLocationOrLink.trim(),
+    outcome: nextOutcome,
+    companyName: input.application.companyName,
+    driveTitle: input.application.driveTitle,
+    studentName: input.application.studentName,
+    studentEmail: input.application.studentEmail,
+    ...(input.updates.roundType !== undefined
+      ? { roundType: input.updates.roundType }
+      : {}),
+    ...(input.updates.endAt !== undefined
+      ? { endAt: input.updates.endAt }
+      : {}),
+    ...(input.updates.meetingUrl !== undefined
+      ? { meetingUrl: input.updates.meetingUrl.trim() }
+      : {}),
+    ...(input.updates.venue !== undefined
+      ? { venue: input.updates.venue.trim() }
+      : {}),
+    ...(input.updates.address !== undefined
+      ? { address: input.updates.address.trim() }
+      : {}),
+    ...(input.updates.instructions !== undefined
+      ? { instructions: input.updates.instructions.trim() }
+      : {}),
+    ...(input.updates.contactPerson !== undefined
+      ? { contactPerson: input.updates.contactPerson.trim() }
+      : {}),
+    ...(input.updates.contactEmail !== undefined
+      ? { contactEmail: input.updates.contactEmail.trim() }
+      : {}),
+    ...(input.jobRole !== undefined ? { jobRole: input.jobRole } : {}),
+    version: input.existing.version + 1,
+    updatedAt: input.nowIso,
+  };
 }
 
 export async function evaluateInterviewWithAudit(

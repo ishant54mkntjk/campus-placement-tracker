@@ -57,16 +57,157 @@ export const updateApplicationStatusSchema = z
   })
   .strict();
 
+const INTERVIEW_ROUND_TYPES = [
+  'Aptitude',
+  'Technical',
+  'HR',
+  'Managerial',
+  'Other',
+] as const;
+
+const meetingUrlSchema = z
+  .string()
+  .trim()
+  .url('Meeting URL must be a valid http or https URL')
+  .refine(
+    (val) => /^https?:\/\//i.test(val),
+    'Meeting URL must start with http:// or https://',
+  );
+
 export const scheduleInterviewSchema = z
   .object({
     roundNumber: z.number().int().min(1).max(20),
     roundName: safeText('Round name', 2, 80),
+    roundType: z.enum(INTERVIEW_ROUND_TYPES).optional(),
     scheduledAt: z.string().trim().datetime({
       offset: true,
       message: 'scheduledAt must be a UTC ISO datetime',
     }),
+    endAt: z
+      .string()
+      .trim()
+      .datetime({
+        offset: true,
+        message: 'endAt must be a UTC ISO datetime',
+      })
+      .optional(),
+    timezone: safeText('Timezone', 2, 60).default('Asia/Kolkata'),
     mode: z.enum(['ONLINE', 'IN_PERSON']),
-    locationOrLink: safeText('Location or meeting link', 3, 300),
+    locationOrLink: safeText('Location or meeting link', 3, 300).optional(),
+    meetingUrl: meetingUrlSchema.optional(),
+    venue: safeText('Venue', 2, 160).optional(),
+    address: safeText('Address', 2, 300).optional(),
+    instructions: safeText('Interview instructions', 2, 1000).optional(),
+    contactPerson: safeText('Contact person', 2, 100).optional(),
+    contactEmail: z
+      .string()
+      .trim()
+      .email('Contact email must be valid')
+      .optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.endAt) {
+      const startMs = new Date(val.scheduledAt).getTime();
+      const endMs = new Date(val.endAt).getTime();
+      if (endMs <= startMs) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['endAt'],
+          message: 'End time must be after start time',
+        });
+      }
+    }
+    if (val.mode === 'ONLINE') {
+      const link = val.meetingUrl ?? val.locationOrLink;
+      if (!link) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['meetingUrl'],
+          message: 'Meeting URL is required for online interviews',
+        });
+      }
+    } else {
+      const loc = val.venue ?? val.locationOrLink;
+      if (!loc) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['venue'],
+          message: 'Venue is required for offline interviews',
+        });
+      }
+    }
+  });
+
+export const rescheduleInterviewSchema = z
+  .object({
+    roundName: safeText('Round name', 2, 80).optional(),
+    roundType: z.enum(INTERVIEW_ROUND_TYPES).optional(),
+    scheduledAt: z
+      .string()
+      .trim()
+      .datetime({
+        offset: true,
+        message: 'scheduledAt must be a UTC ISO datetime',
+      })
+      .optional(),
+    endAt: z
+      .string()
+      .trim()
+      .datetime({
+        offset: true,
+        message: 'endAt must be a UTC ISO datetime',
+      })
+      .optional(),
+    timezone: safeText('Timezone', 2, 60).optional(),
+    mode: z.enum(['ONLINE', 'IN_PERSON']).optional(),
+    locationOrLink: safeText('Location or meeting link', 3, 300).optional(),
+    meetingUrl: meetingUrlSchema.optional(),
+    venue: safeText('Venue', 2, 160).optional(),
+    address: safeText('Address', 2, 300).optional(),
+    instructions: safeText('Interview instructions', 2, 1000).optional(),
+    contactPerson: safeText('Contact person', 2, 100).optional(),
+    contactEmail: z
+      .string()
+      .trim()
+      .email('Contact email must be valid')
+      .optional(),
+    outcome: z
+      .enum(['SCHEDULED', 'PASSED', 'FAILED', 'CANCELLED', 'NO_SHOW'])
+      .optional(),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (Object.keys(val).length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['_root'],
+        message: 'Provide at least one interview field to update',
+      });
+    }
+    if (val.scheduledAt && val.endAt) {
+      const startMs = new Date(val.scheduledAt).getTime();
+      const endMs = new Date(val.endAt).getTime();
+      if (endMs <= startMs) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['endAt'],
+          message: 'End time must be after start time',
+        });
+      }
+    }
+  });
+
+export const listInterviewsQuerySchema = z
+  .object({
+    driveId: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{3,80}$/, 'Invalid driveId')
+      .optional(),
+    outcome: z
+      .enum(['SCHEDULED', 'PASSED', 'FAILED', 'CANCELLED', 'NO_SHOW'])
+      .optional(),
   })
   .strict();
 

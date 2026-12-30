@@ -986,6 +986,14 @@
           }
         ],
         "Events": {
+          "InterviewsListByActor": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/interviews",
+              "Method": "GET"
+            }
+          },
           "InterviewsSchedule": {
             "Type": "HttpApi",
             "Properties": {
@@ -1008,6 +1016,14 @@
               "ApiId": { "Ref": "CampusPlacementHttpApi" },
               "Path": "/v1/applications/{applicationId}/interviews/{roundNumber}/{interviewId}",
               "Method": "PATCH"
+            }
+          },
+          "InterviewsReschedule": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": { "Ref": "CampusPlacementHttpApi" },
+              "Path": "/v1/applications/{applicationId}/interviews/{roundNumber}/{interviewId}",
+              "Method": "PUT"
             }
           }
         }

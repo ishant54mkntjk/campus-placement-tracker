@@ -6,14 +6,21 @@ import { ApiClientError, logoutSession } from '@/features/auth/api';
 import {
   fetchDriveApplications,
   fetchDrives,
+  fetchInterviews,
   issueOffer,
+  rescheduleInterview,
   scheduleInterview,
   updateApplicationStatus,
   type ApplicationItem,
   type ApplicationStatus,
   type DriveItem,
   type DriveStatus,
+  type InterviewItem,
 } from '@/features/drives/api';
+import {
+  InterviewScheduleModal,
+  type InterviewFormSubmitPayload,
+} from '@/features/interviews/components/InterviewScheduleModal';
 import { NotificationBell } from '@/features/notifications/components/NotificationBell';
 import { RecruiterNotificationsPanel } from '@/features/notifications/components/RecruiterNotificationsPanel';
 import { fetchPayments, type PaymentItem } from '@/features/payments/api';
@@ -131,9 +138,16 @@ export function RecruiterWorkspace({
 
   const [drives, setDrives] = useState<DriveItem[]>([]);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [interviews, setInterviews] = useState<InterviewItem[]>([]);
   const [applicationsByDrive, setApplicationsByDrive] = useState<
     Record<string, ApplicationItem[]>
   >({});
+
+  const [schedulingApp, setSchedulingApp] = useState<ApplicationItem | null>(
+    null,
+  );
+  const [editingInterview, setEditingInterview] =
+    useState<InterviewItem | null>(null);
 
   const [selectedDriveId, setSelectedDriveId] = useState('');
   const [driveSearch, setDriveSearch] = useState('');
@@ -157,9 +171,10 @@ export function RecruiterWorkspace({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const fetchWorkspaceSnapshot = useCallback(async () => {
-    const [drivesRes, paymentsRes] = await Promise.all([
+    const [drivesRes, paymentsRes, interviewsRes] = await Promise.all([
       fetchDrives(),
       fetchPayments().catch(() => ({ items: [] as PaymentItem[] })),
+      fetchInterviews().catch(() => ({ items: [] as InterviewItem[] })),
     ]);
 
     const nextMap: Record<string, ApplicationItem[]> = {};
@@ -181,6 +196,7 @@ export function RecruiterWorkspace({
     return {
       drives: drivesRes.items,
       payments: paymentsRes.items,
+      interviews: interviewsRes.items,
       applicationsByDrive: nextMap,
     };
   }, []);
@@ -189,10 +205,12 @@ export function RecruiterWorkspace({
     (snapshot: {
       drives: DriveItem[];
       payments: PaymentItem[];
+      interviews: InterviewItem[];
       applicationsByDrive: Record<string, ApplicationItem[]>;
     }) => {
       setDrives(snapshot.drives);
       setPayments(snapshot.payments);
+      setInterviews(snapshot.interviews);
       setApplicationsByDrive(snapshot.applicationsByDrive);
       setErrorMsg(null);
       setSelectedDriveId((prev) => {
@@ -386,21 +404,79 @@ export function RecruiterWorkspace({
     }
   }
 
-  async function handleQuickInterview(app: ApplicationItem) {
-    setBusyAppId(app.applicationId);
+  async function handleInterviewSubmit(payload: InterviewFormSubmitPayload) {
+    if (editingInterview) {
+      setBusyAppId(editingInterview.applicationId);
+      setErrorMsg(null);
+      setStatusMsg(null);
+      try {
+        const res = await rescheduleInterview(
+          editingInterview.applicationId,
+          editingInterview.roundNumber,
+          editingInterview.interviewId,
+          {
+            roundName: payload.roundName,
+            roundType: payload.roundType,
+            scheduledAt: payload.scheduledAt,
+            endAt: payload.endAt,
+            timezone: payload.timezone,
+            mode: payload.mode,
+            locationOrLink: payload.locationOrLink,
+            meetingUrl: payload.meetingUrl,
+            venue: payload.venue,
+            address: payload.address,
+            instructions: payload.instructions,
+            contactPerson: payload.contactPerson,
+            contactEmail: payload.contactEmail,
+            outcome: payload.outcome,
+          },
+        );
+        setInterviews((prev) =>
+          prev.map((i) =>
+            i.interviewId === editingInterview.interviewId ? res.interview : i,
+          ),
+        );
+        setStatusMsg(
+          `Updated interview for ${editingInterview.studentName ?? editingInterview.applicationId}.`,
+        );
+        setEditingInterview(null);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Failed to update interview.',
+        );
+      } finally {
+        setBusyAppId(null);
+      }
+      return;
+    }
+
+    if (!schedulingApp) return;
+    setBusyAppId(schedulingApp.applicationId);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const scheduledAt = new Date(Date.now() + 2 * 86400 * 1000).toISOString();
-      const res = await scheduleInterview(app.applicationId, {
-        roundNumber: 1,
-        roundName: 'Technical Interview',
-        scheduledAt,
-        mode: 'ONLINE',
-        locationOrLink: 'https://meet.example.com/interview',
+      const res = await scheduleInterview(schedulingApp.applicationId, {
+        roundNumber: payload.roundNumber,
+        roundName: payload.roundName,
+        roundType: payload.roundType,
+        scheduledAt: payload.scheduledAt,
+        endAt: payload.endAt,
+        timezone: payload.timezone,
+        mode: payload.mode,
+        locationOrLink: payload.locationOrLink,
+        meetingUrl: payload.meetingUrl,
+        venue: payload.venue,
+        address: payload.address,
+        instructions: payload.instructions,
+        contactPerson: payload.contactPerson,
+        contactEmail: payload.contactEmail,
       });
       replaceUpdatedApplication(res.application);
-      setStatusMsg(`Scheduled Round 1 interview for ${app.studentName}.`);
+      setInterviews((prev) => [...prev, res.interview]);
+      setStatusMsg(`Scheduled interview for ${schedulingApp.studentName}.`);
+      setSchedulingApp(null);
     } catch (err) {
       setErrorMsg(
         err instanceof ApiClientError
@@ -1134,12 +1210,40 @@ export function RecruiterWorkspace({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleQuickInterview(a)}
+                          onClick={() => setSchedulingApp(a)}
                           className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
                         >
-                          Schedule Round 1
+                          Schedule Interview
                         </button>
                       ) : null}
+                      {a.status === 'INTERVIEW_SCHEDULED'
+                        ? (() => {
+                            const latestInt = interviews
+                              .filter(
+                                (i) => i.applicationId === a.applicationId,
+                              )
+                              .sort((x, y) => y.roundNumber - x.roundNumber)[0];
+                            return latestInt ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setEditingInterview(latestInt)}
+                                className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 hover:bg-sky-100 disabled:opacity-50"
+                              >
+                                Reschedule / Edit
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setSchedulingApp(a)}
+                                className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                              >
+                                Schedule Interview
+                              </button>
+                            );
+                          })()
+                        : null}
                       {a.status === 'SHORTLISTED' ||
                       a.status === 'INTERVIEW_SCHEDULED' ? (
                         <button
@@ -1186,6 +1290,39 @@ export function RecruiterWorkspace({
       {/* G. Profile Tab */}
       {activeTab === 'profile' ? (
         <ProfileCard initialUser={user} onProfileUpdated={setUser} />
+      ) : null}
+
+      {schedulingApp || editingInterview ? (
+        <InterviewScheduleModal
+          title={
+            editingInterview
+              ? 'Reschedule / Update Interview'
+              : 'Schedule Interview'
+          }
+          subtitle={
+            editingInterview
+              ? `${editingInterview.studentName ?? editingInterview.applicationId} · Round ${editingInterview.roundNumber}`
+              : `${schedulingApp?.studentName} (${schedulingApp?.studentEmail})`
+          }
+          existingInterview={editingInterview}
+          defaultRoundNumber={
+            schedulingApp
+              ? interviews.filter(
+                  (i) => i.applicationId === schedulingApp.applicationId,
+                ).length + 1
+              : 1
+          }
+          allowStatusEdit={Boolean(editingInterview)}
+          submitting={
+            busyAppId ===
+            (editingInterview?.applicationId ?? schedulingApp?.applicationId)
+          }
+          onClose={() => {
+            setSchedulingApp(null);
+            setEditingInterview(null);
+          }}
+          onSubmit={handleInterviewSubmit}
+        />
       ) : null}
 
       {/* Drive Details Drawer */}

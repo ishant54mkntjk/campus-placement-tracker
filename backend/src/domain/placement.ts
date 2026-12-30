@@ -85,6 +85,9 @@ export interface ApplicationRecord {
   updatedAt: string;
 }
 
+export type InterviewRoundType =
+  'Aptitude' | 'Technical' | 'HR' | 'Managerial' | 'Other';
+
 export interface InterviewRecord {
   PK: string;
   SK: string;
@@ -96,9 +99,23 @@ export interface InterviewRecord {
   interviewId: string;
   roundNumber: number;
   roundName: string;
+  roundType?: InterviewRoundType;
   scheduledAt: string;
+  endAt?: string;
+  timezone?: string;
   mode: 'ONLINE' | 'IN_PERSON';
   locationOrLink: string;
+  meetingUrl?: string;
+  venue?: string;
+  address?: string;
+  instructions?: string;
+  contactPerson?: string;
+  contactEmail?: string;
+  companyName?: string;
+  driveTitle?: string;
+  jobRole?: string;
+  studentName?: string;
+  studentEmail?: string;
   outcome: InterviewOutcome;
   feedback?: string;
   scheduledBy: string;

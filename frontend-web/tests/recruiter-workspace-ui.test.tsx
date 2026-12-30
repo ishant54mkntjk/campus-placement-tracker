@@ -294,9 +294,12 @@ describe('RecruiterWorkspace UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Shortlist' }));
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: 'Schedule Round 1' }),
+        screen.getByRole('button', { name: 'Schedule Interview' }),
       ).toBeInTheDocument();
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule Interview' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     // Navigate to Documents and confirm delete dialog
     fireEvent.click(screen.getByRole('button', { name: 'Documents' }));

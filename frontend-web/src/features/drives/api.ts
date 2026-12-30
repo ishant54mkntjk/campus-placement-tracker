@@ -49,6 +49,42 @@ export interface ApplicationItem {
   createdAt: string;
 }
 
+export type InterviewRoundType =
+  'Aptitude' | 'Technical' | 'HR' | 'Managerial' | 'Other';
+
+export type InterviewOutcome =
+  'SCHEDULED' | 'PASSED' | 'FAILED' | 'CANCELLED' | 'NO_SHOW';
+
+export interface InterviewItem {
+  interviewId: string;
+  applicationId: string;
+  driveId: string;
+  studentId: string;
+  roundNumber: number;
+  roundName: string;
+  roundType?: InterviewRoundType;
+  scheduledAt: string;
+  endAt?: string;
+  timezone?: string;
+  mode: 'ONLINE' | 'IN_PERSON';
+  locationOrLink: string;
+  meetingUrl?: string;
+  venue?: string;
+  address?: string;
+  instructions?: string;
+  contactPerson?: string;
+  contactEmail?: string;
+  companyName?: string;
+  driveTitle?: string;
+  jobRole?: string;
+  studentName?: string;
+  studentEmail?: string;
+  outcome: InterviewOutcome;
+  feedback?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface OfferItem {
   offerId: string;
   applicationId: string;
@@ -62,7 +98,10 @@ export interface OfferItem {
 
 async function callProxy<T>(
   path: string,
-  options: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown },
+  options: {
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+    body?: unknown;
+  },
 ): Promise<T> {
   const res = await fetch(`/api/proxy${path}`, {
     method: options.method,
@@ -190,14 +229,71 @@ export function scheduleInterview(
   payload: {
     roundNumber: number;
     roundName: string;
+    roundType?: InterviewRoundType;
     scheduledAt: string;
+    endAt?: string;
+    timezone?: string;
     mode: 'ONLINE' | 'IN_PERSON';
-    locationOrLink: string;
+    locationOrLink?: string;
+    meetingUrl?: string;
+    venue?: string;
+    address?: string;
+    instructions?: string;
+    contactPerson?: string;
+    contactEmail?: string;
   },
 ) {
-  return callProxy<{ application: ApplicationItem }>(
+  return callProxy<{ interview: InterviewItem; application: ApplicationItem }>(
     `/v1/applications/${encodeURIComponent(applicationId)}/interviews`,
     { method: 'POST', body: payload },
+  );
+}
+
+export function fetchInterviews(params?: {
+  driveId?: string;
+  outcome?: InterviewOutcome;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.driveId) qs.set('driveId', params.driveId);
+  if (params?.outcome) qs.set('outcome', params.outcome);
+  const queryStr = qs.toString();
+  return callProxy<{ items: InterviewItem[] }>(
+    `/v1/interviews${queryStr ? `?${queryStr}` : ''}`,
+    { method: 'GET' },
+  );
+}
+
+export function fetchApplicationInterviews(applicationId: string) {
+  return callProxy<{ items: InterviewItem[] }>(
+    `/v1/applications/${encodeURIComponent(applicationId)}/interviews`,
+    { method: 'GET' },
+  );
+}
+
+export function rescheduleInterview(
+  applicationId: string,
+  roundNumber: number,
+  interviewId: string,
+  payload: {
+    roundName?: string;
+    roundType?: InterviewRoundType;
+    scheduledAt?: string;
+    endAt?: string;
+    timezone?: string;
+    mode?: 'ONLINE' | 'IN_PERSON';
+    locationOrLink?: string;
+    meetingUrl?: string;
+    venue?: string;
+    address?: string;
+    instructions?: string;
+    contactPerson?: string;
+    contactEmail?: string;
+    outcome?: InterviewOutcome;
+  },
+) {
+  return callProxy<{ interview: InterviewItem }>(
+    `/v1/applications/${encodeURIComponent(applicationId)}/interviews/${roundNumber}/${encodeURIComponent(interviewId)}`,
+    { method: 'PUT', body: payload },
   );
 }
 

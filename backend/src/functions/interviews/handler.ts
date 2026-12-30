@@ -102,6 +102,14 @@ export async function handler(
       '',
     );
 
+    if (method === 'GET' && normalizedPath === '/v1/interviews') {
+      const res = await service.listInterviews(
+        auth.actor,
+        event.queryStringParameters ?? {},
+      );
+      return successResponse(200, res);
+    }
+
     const listOrScheduleMatch =
       /^\/v1\/applications\/([A-Za-z0-9_-]+)\/interviews$/.exec(normalizedPath);
     if (listOrScheduleMatch?.[1]) {
@@ -127,21 +135,29 @@ export async function handler(
       /^\/v1\/applications\/([A-Za-z0-9_-]+)\/interviews\/(\d+)\/([A-Za-z0-9_-]+)$/.exec(
         normalizedPath,
       );
-    if (
-      method === 'PATCH' &&
-      evalMatch?.[1] &&
-      evalMatch?.[2] &&
-      evalMatch?.[3]
-    ) {
-      const res = await service.evaluateInterview(
-        auth.actor,
-        evalMatch[1],
-        Number.parseInt(evalMatch[2], 10),
-        evalMatch[3],
-        parseJsonBody(event),
-        requestId,
-      );
-      return successResponse(200, res);
+    if (evalMatch?.[1] && evalMatch?.[2] && evalMatch?.[3]) {
+      if (method === 'PATCH') {
+        const res = await service.evaluateInterview(
+          auth.actor,
+          evalMatch[1],
+          Number.parseInt(evalMatch[2], 10),
+          evalMatch[3],
+          parseJsonBody(event),
+          requestId,
+        );
+        return successResponse(200, res);
+      }
+      if (method === 'PUT') {
+        const res = await service.rescheduleInterview(
+          auth.actor,
+          evalMatch[1],
+          Number.parseInt(evalMatch[2], 10),
+          evalMatch[3],
+          parseJsonBody(event),
+          requestId,
+        );
+        return successResponse(200, res);
+      }
     }
 
     throw new NotFoundError(
