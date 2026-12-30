@@ -346,11 +346,13 @@ export function StudentWorkspace({
     setStatusMsg(null);
     try {
       const res = await withdrawApplication(target.applicationId);
-      setApplications((prev) =>
-        prev.map((a) =>
-          a.applicationId === target.applicationId ? res.application : a,
-        ),
-      );
+      if (res.application) {
+        setApplications((prev) =>
+          prev.map((a) =>
+            a.applicationId === target.applicationId ? res.application : a,
+          ),
+        );
+      }
       setPendingWithdraw(null);
       setStatusMsg(
         `Withdrew application for ${target.driveTitle} (${target.companyName}).`,

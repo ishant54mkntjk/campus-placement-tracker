@@ -279,12 +279,13 @@ describe('StudentWorkspace UI', () => {
       ).toBeInTheDocument();
     });
 
-    // 3. Navigate to My Applications tab & test withdrawal confirmation
+    // 3. Navigate to My Applications tab & test withdrawal confirmation on Platform Engineer 2026
     fireEvent.click(screen.getByRole('button', { name: /My Applications/i }));
-    expect(screen.getByText('Apex Systems')).toBeInTheDocument();
-
-    const withdrawButtons = screen.getAllByRole('button', { name: 'Withdraw' });
-    fireEvent.click(withdrawButtons[0]!);
+    const apexRow = screen.getByText('Apex Systems').closest('tr');
+    expect(apexRow).not.toBeNull();
+    const withdrawBtn = apexRow!.querySelector('button');
+    expect(withdrawBtn).not.toBeNull();
+    fireEvent.click(withdrawBtn!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Withdraw' }));
 
