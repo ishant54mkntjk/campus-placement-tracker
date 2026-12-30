@@ -1,7 +1,7 @@
-import { StudentPortalWorkspace } from '@/features/drives/components/StudentPortalWorkspace';
+import { StudentWorkspace } from '@/features/student/components/StudentWorkspace';
 import { requireServerRole } from '@/lib/bff/session';
 
 export default async function StudentDashboardPage() {
   const user = await requireServerRole(['STUDENT']);
-  return <StudentPortalWorkspace initialUser={user} />;
+  return <StudentWorkspace initialUser={user} />;
 }
