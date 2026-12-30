@@ -8,6 +8,11 @@ export interface AuthUser {
   role: UserRole;
   accountStatus: 'PENDING_APPROVAL' | 'ACTIVE' | 'DISABLED';
   emailVerified: boolean;
+  branch?: string;
+  cgpa?: number;
+  graduationYear?: number;
+  enrollmentNumber?: string;
+  companyName?: string;
 }
 
 export class ApiClientError extends Error {

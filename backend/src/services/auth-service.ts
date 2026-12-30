@@ -79,6 +79,9 @@ export interface SafeUserView {
   role: ExtendedUserProfileRecord['role'];
   accountStatus: ExtendedUserProfileRecord['accountStatus'];
   emailVerified: boolean;
+  branch?: string;
+  cgpa?: number;
+  graduationYear?: number;
   companyName?: string;
   enrollmentNumber?: string;
 }
@@ -86,6 +89,9 @@ export interface SafeUserView {
 function toSafeUserView(
   profile: ExtendedUserProfileRecord & {
     emailVerified?: boolean;
+    branch?: string;
+    cgpa?: number;
+    graduationYear?: number;
     companyName?: string;
     enrollmentNumber?: string;
   },
@@ -98,6 +104,11 @@ function toSafeUserView(
     role: profile.role,
     accountStatus: profile.accountStatus,
     emailVerified: profile.emailVerified ?? true,
+    ...(profile.branch !== undefined ? { branch: profile.branch } : {}),
+    ...(profile.cgpa !== undefined ? { cgpa: profile.cgpa } : {}),
+    ...(profile.graduationYear !== undefined
+      ? { graduationYear: profile.graduationYear }
+      : {}),
     ...(profile.companyName ? { companyName: profile.companyName } : {}),
     ...(profile.enrollmentNumber
       ? { enrollmentNumber: profile.enrollmentNumber }

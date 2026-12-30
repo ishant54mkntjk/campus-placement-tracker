@@ -616,4 +616,37 @@ describe('AuthService Phase 3 flows (mocked Cognito + DynamoDB)', () => {
     expect(reg.userId).toBe('sub_custom_1');
     expect(cognitoMock.commandCalls(SignUpCommand)).toHaveLength(1);
   });
+
+  it('returns student academic profile fields (branch, cgpa, graduationYear) from getMe', async () => {
+    ddbMock.on(GetCommand).resolves({
+      Item: {
+        PK: 'INST#inst_default',
+        SK: 'USER#sub_student_1',
+        entityType: 'USER',
+        institutionId: 'inst_default',
+        userId: 'sub_student_1',
+        email: 'student@campus.edu',
+        fullName: 'Asha Student',
+        role: 'STUDENT',
+        accountStatus: 'ACTIVE',
+        emailVerified: true,
+        branch: 'CSE',
+        cgpa: 8.6,
+        graduationYear: 2026,
+      },
+    });
+
+    const service = new AuthService({
+      cognitoClient: cognitoMock as unknown as CognitoIdentityProviderClient,
+      docClient: ddbMock as unknown as DynamoDBDocumentClient,
+      tableName: TABLE_NAME,
+      clientId: CLIENT_ID,
+      tokenVerifier: makeVerifier('sub_student_1'),
+    });
+
+    const me = await service.getMe('Bearer valid-access-token');
+    expect(me.user.branch).toBe('CSE');
+    expect(me.user.cgpa).toBe(8.6);
+    expect(me.user.graduationYear).toBe(2026);
+  });
 });

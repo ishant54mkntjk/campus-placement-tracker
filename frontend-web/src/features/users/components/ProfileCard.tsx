@@ -19,6 +19,11 @@ export function ProfileCard({
   const [cgpa, setCgpa] = useState(
     initialUser.cgpa !== undefined ? String(initialUser.cgpa) : '',
   );
+  const [graduationYear, setGraduationYear] = useState(
+    initialUser.graduationYear !== undefined
+      ? String(initialUser.graduationYear)
+      : '',
+  );
   const [companyName, setCompanyName] = useState(initialUser.companyName ?? '');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -31,21 +36,58 @@ export function ProfileCard({
     setErrorMsg(null);
     try {
       const parsedCgpa = cgpa.trim() ? Number(cgpa) : undefined;
+      if (
+        user.role === 'STUDENT' &&
+        parsedCgpa !== undefined &&
+        (Number.isNaN(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 10)
+      ) {
+        setErrorMsg('CGPA must be a valid number between 0 and 10.');
+        setSaving(false);
+        return;
+      }
+
+      const parsedGraduationYear = graduationYear.trim()
+        ? Number(graduationYear)
+        : undefined;
+      if (
+        user.role === 'STUDENT' &&
+        parsedGraduationYear !== undefined &&
+        (!Number.isInteger(parsedGraduationYear) ||
+          parsedGraduationYear < 2000 ||
+          parsedGraduationYear > 2100)
+      ) {
+        setErrorMsg(
+          'Graduation Year must be a whole year between 2000 and 2100.',
+        );
+        setSaving(false);
+        return;
+      }
+
       const res = await updateMyProfile({
         fullName: fullName.trim(),
         ...(user.role === 'STUDENT' && branch.trim()
           ? { branch: branch.trim() }
           : {}),
-        ...(user.role === 'STUDENT' &&
-        parsedCgpa !== undefined &&
-        !Number.isNaN(parsedCgpa)
+        ...(user.role === 'STUDENT' && parsedCgpa !== undefined
           ? { cgpa: parsedCgpa }
+          : {}),
+        ...(user.role === 'STUDENT' && parsedGraduationYear !== undefined
+          ? { graduationYear: parsedGraduationYear }
           : {}),
         ...(user.role === 'RECRUITER' && companyName.trim()
           ? { companyName: companyName.trim() }
           : {}),
       });
       setUser(res.user);
+      setFullName(res.user.fullName);
+      setBranch(res.user.branch ?? '');
+      setCgpa(res.user.cgpa !== undefined ? String(res.user.cgpa) : '');
+      setGraduationYear(
+        res.user.graduationYear !== undefined
+          ? String(res.user.graduationYear)
+          : '',
+      );
+      setCompanyName(res.user.companyName ?? '');
       onProfileUpdated?.(res.user);
       setMessage('Profile updated successfully.');
     } catch (err) {
@@ -126,8 +168,29 @@ export function ProfileCard({
                 id="profile-cgpa"
                 type="number"
                 step="0.01"
+                min={0}
+                max={10}
                 value={cgpa}
                 onChange={(e) => setCgpa(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="profile-graduation-year"
+                className="block text-sm font-medium text-slate-700"
+              >
+                Graduation Year
+              </label>
+              <input
+                id="profile-graduation-year"
+                type="number"
+                step="1"
+                min={2000}
+                max={2100}
+                placeholder="e.g. 2026"
+                value={graduationYear}
+                onChange={(e) => setGraduationYear(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>

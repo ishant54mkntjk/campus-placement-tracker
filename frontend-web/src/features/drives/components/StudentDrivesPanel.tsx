@@ -14,7 +14,11 @@ import {
   type OfferItem,
 } from '../api';
 
-export function StudentDrivesPanel() {
+export function StudentDrivesPanel({
+  refreshTrigger = 0,
+}: {
+  refreshTrigger?: number;
+} = {}) {
   const [drives, setDrives] = useState<DriveItem[]>([]);
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [offers, setOffers] = useState<OfferItem[]>([]);
@@ -46,7 +50,7 @@ export function StudentDrivesPanel() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshTrigger]);
 
   const handleApply = async (driveId: string) => {
     setBusyId(driveId);
@@ -144,11 +148,27 @@ export function StudentDrivesPanel() {
                 </p>
                 <p className="text-xs text-slate-600">
                   {d.jobRole} · {d.packageLpa} LPA · Min CGPA {d.minCgpa}
+                  {d.allowedBranches.length > 0
+                    ? ` · Branches: ${d.allowedBranches.join(', ')}`
+                    : ''}
+                  {d.graduationYears.length > 0
+                    ? ` · Batch: ${d.graduationYears.join(', ')}`
+                    : ''}
                 </p>
                 {d.eligibility && !d.eligibility.eligible && (
-                  <p className="mt-1 text-xs text-amber-700">
-                    {d.eligibility.reasons.join(' · ')}
-                  </p>
+                  <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="text-xs font-semibold text-amber-800">
+                      Eligibility requirements not yet met:
+                    </p>
+                    <ul
+                      aria-label="Eligibility requirements"
+                      className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-amber-700"
+                    >
+                      {d.eligibility.reasons.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
               <button

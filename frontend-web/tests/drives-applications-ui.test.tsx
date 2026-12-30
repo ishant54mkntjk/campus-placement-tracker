@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
 import { RecruiterDrivesPanel } from '@/features/drives/components/RecruiterDrivesPanel';
 import { StudentDrivesPanel } from '@/features/drives/components/StudentDrivesPanel';
+import { StudentPortalWorkspace } from '@/features/drives/components/StudentPortalWorkspace';
 import { TpoDrivesPanel } from '@/features/drives/components/TpoDrivesPanel';
 
 describe('Web Phase 5 Student & Recruiter Placement UI', () => {
@@ -331,5 +339,182 @@ describe('Web Phase 5 Student & Recruiter Placement UI', () => {
     expect(
       screen.queryByText(/Acme SDE 2027 — Acme Corp/),
     ).not.toBeInTheDocument();
+  });
+
+  it('saves graduationYear in ProfileCard, renders separate eligibility list items, refreshes drives, and allows applying', async () => {
+    let savedProfile = false;
+    const fetchMock = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const method = (init?.method ?? 'GET').toUpperCase();
+
+        if (url.includes('/v1/uploads')) {
+          return new Response(JSON.stringify({ items: [] }), { status: 200 });
+        }
+        if (url.includes('/v1/users/me') && method === 'PATCH') {
+          const body = JSON.parse(String(init?.body ?? '{}')) as {
+            fullName?: string;
+            branch?: string;
+            cgpa?: number;
+            graduationYear?: number;
+          };
+          expect(body.graduationYear).toBe(2026);
+          expect(body.branch).toBe('CSE');
+          expect(body.cgpa).toBe(8.5);
+          savedProfile = true;
+          return new Response(
+            JSON.stringify({
+              user: {
+                userId: 'stu_1',
+                institutionId: 'inst_default',
+                email: 'student@campus.edu',
+                fullName: body.fullName ?? 'Asha',
+                role: 'STUDENT',
+                accountStatus: 'ACTIVE',
+                emailVerified: true,
+                branch: body.branch,
+                cgpa: body.cgpa,
+                graduationYear: body.graduationYear,
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/v1/drives') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  driveId: 'drv_1',
+                  institutionId: 'inst_default',
+                  title: 'Cloud Intern 2026',
+                  companyName: 'CloudScale',
+                  description: 'Backend role',
+                  jobRole: 'SDE Intern',
+                  location: 'Remote',
+                  packageLpa: 12,
+                  minCgpa: 7.5,
+                  allowedBranches: ['CSE', 'IT'],
+                  graduationYears: [2026],
+                  driveDate: '2026-06-01T09:00:00Z',
+                  applicationDeadline: '2026-12-31T23:59:59Z',
+                  status: 'OPEN',
+                  hasApplied: false,
+                  eligibility: savedProfile
+                    ? { eligible: true, reasons: [] }
+                    : {
+                        eligible: false,
+                        reasons: [
+                          'Student profile must include CGPA (minimum 7.5 required)',
+                          'Student profile must include branch',
+                          'Student profile must include graduation year',
+                        ],
+                      },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes('/v1/applications/me')) {
+          return new Response(JSON.stringify({ items: [] }), { status: 200 });
+        }
+        if (url.includes('/v1/offers/me')) {
+          return new Response(JSON.stringify({ items: [] }), { status: 200 });
+        }
+        if (
+          url.includes('/v1/drives/drv_1/applications') &&
+          method === 'POST'
+        ) {
+          return new Response(
+            JSON.stringify({
+              application: {
+                applicationId: 'app_99',
+                driveId: 'drv_1',
+                driveTitle: 'Cloud Intern 2026',
+                companyName: 'CloudScale',
+                studentId: 'stu_1',
+                studentName: 'Asha',
+                studentEmail: 'student@campus.edu',
+                status: 'APPLIED',
+                createdAt: '2026-01-10T10:00:00Z',
+              },
+            }),
+            { status: 201 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <StudentPortalWorkspace
+        initialUser={{
+          userId: 'stu_1',
+          institutionId: 'inst_default',
+          email: 'student@campus.edu',
+          fullName: 'Asha',
+          role: 'STUDENT',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+        }}
+      />,
+    );
+
+    const list = await screen.findByRole('list', {
+      name: 'Eligibility requirements',
+    });
+    expect(list.querySelectorAll('li')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Apply Now' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Branch'), {
+      target: { value: 'CSE' },
+    });
+    fireEvent.change(screen.getByLabelText('CGPA'), {
+      target: { value: '8.5' },
+    });
+    fireEvent.change(screen.getByLabelText('Graduation Year'), {
+      target: { value: '2026' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Profile updated successfully\./),
+      ).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Apply Now' })).toBeEnabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Now' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Applied' })).toBeDisabled();
+    });
+  });
+
+  it('displays saved branch, cgpa, and graduationYear when revisiting ProfileCard', () => {
+    render(
+      <StudentPortalWorkspace
+        initialUser={{
+          userId: 'stu_1',
+          institutionId: 'inst_default',
+          email: 'student@campus.edu',
+          fullName: 'Asha',
+          role: 'STUDENT',
+          accountStatus: 'ACTIVE',
+          emailVerified: true,
+          branch: 'CSE',
+          cgpa: 8.5,
+          graduationYear: 2026,
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText('Branch')).toHaveValue('CSE');
+    expect(screen.getByLabelText('CGPA')).toHaveValue(8.5);
+    expect(screen.getByLabelText('Graduation Year')).toHaveValue(2026);
   });
 });
